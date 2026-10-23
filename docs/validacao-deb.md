@@ -10,13 +10,13 @@ Distro alvo: **Ubuntu 26.04** (também vale Debian 13/Trixie):
 
 ```bash
 # na VM
-sudo apt update && sudo apt install -y ./ds4linux_2.1.0_all.deb
+sudo apt update && sudo apt install -y ./ds4linux_2.2.0_all.deb
 ```
 
 Antes disso, verifique o arquivo **estaticamente** (pode ser no host):
 
 ```bash
-packaging/deb/verify-deb.sh dist/ds4linux_2.1.0_all.deb
+packaging/deb/verify-deb.sh dist/ds4linux_2.2.0_all.deb
 ```
 
 ## 2. Checklist de instalação

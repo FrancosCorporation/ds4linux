@@ -221,24 +221,19 @@ class AutoProfileManager(QObject):
         win = m.group(1)
 
         title = ""
-        try:
-            t_out = subprocess.run(
-                ["xprop", "-id", win, "_NET_WM_NAME"],
-                capture_output=True, text=True, timeout=1,
-            ).stdout
-            title = self._parse_xprop_string(t_out)
-        except Exception:
-            pass
-
         proc = ""
         try:
-            p_out = subprocess.run(
-                ["xprop", "-id", win, "_NET_WM_PID"],
+            properties = subprocess.run(
+                ["xprop", "-id", win, "_NET_WM_NAME", "_NET_WM_PID"],
                 capture_output=True, text=True, timeout=1,
             ).stdout
-            m2 = re.search(r"=\s*(\d+)", p_out)
-            if m2:
-                proc = self._proc_name_from_pid(int(m2.group(1)))
+            for line in properties.splitlines():
+                if line.startswith("_NET_WM_NAME(") or line.startswith("_NET_WM_NAME ="):
+                    title = self._parse_xprop_string(line)
+                elif line.startswith("_NET_WM_PID(") or line.startswith("_NET_WM_PID ="):
+                    pid_match = re.search(r"=\s*(\d+)\s*$", line)
+                    if pid_match:
+                        proc = self._proc_name_from_pid(int(pid_match.group(1)))
         except Exception:
             pass
 

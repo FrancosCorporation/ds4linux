@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verifica um pacote .deb (modo estático) ou uma instalação feita (modo --installed).
 # Uso:
-#   packaging/deb/verify-deb.sh dist/ds4linux_2.1.0_all.deb   # inspeciona o arquivo
+#   packaging/deb/verify-deb.sh dist/ds4linux_2.2.0_all.deb   # inspeciona o arquivo
 #   packaging/deb/verify-deb.sh --installed                   # roda na VM depois do dpkg -i
 set -euo pipefail
 

@@ -1,6 +1,6 @@
 # Maintainer: FrancosCorporation <rodolfofrancoxico@gmail.com>
 #
-# Pacote de desenvolvimento (AUR): segue a branch version_2.1.
+# Pacote de desenvolvimento (AUR): segue a branch version_2.2.
 # Instalação:  yay -S ds4linux-git   (ou paru, aura, …)
 #
 # O nome da regra udev é o mesmo do pacote Debian (99-z-ds4linux.rules)
@@ -8,7 +8,7 @@
 # "regra gerenciada por pacote" no diagnóstico do app.
 
 pkgname=ds4linux-git
-pkgver=2.1.0.r0.g0000000
+pkgver=2.2.0.r0.g0000000
 pkgrel=1
 pkgdesc="DualShock 4 emulator for Linux — Xbox 360 / PS4 virtual controller"
 arch=('any')

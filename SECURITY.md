@@ -4,7 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| 2.1.x | ✅ current development branch |
+| 2.2.x | ✅ current development branch |
+| 2.1.x | ✅ previous development branch |
 | 2.0.x | ✅ latest release |
 | < 2.0 | ❌ no security fixes (rebase or update) |
 

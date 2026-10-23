@@ -5,6 +5,16 @@ Todas as mudanças notáveis neste projeto são documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.2.0] - 2026-10-22
+
+### Melhorado
+
+- A detecção de auto perfil no X11 consulta título e PID da janela na mesma chamada ao `xprop`, reduzindo de três para dois os processos iniciados por consulta de foco.
+
+### Verificado
+
+- A suíte local passou com 259 testes, Ruff e auditoria das dependências fixadas sem vulnerabilidades conhecidas.
+
 ## [2.1.0] - 2026-10-14
 
 ### Adicionado

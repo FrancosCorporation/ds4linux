@@ -1,5 +1,10 @@
 # Planejamento vivo — DS4Linux
 
+## Checkpoint de manutenção — 2026-10-22
+
+- Branch `version_2.2`, versão `2.2.0`. A detecção de auto perfil X11 faz duas chamadas `xprop` por consulta em vez de três, preservando o título e o PID usados pelas regras.
+- A validação desta manutenção está registrada na seção final de `resumo.md`. A verificação física do controle e a instalação do pacote em VM continuam pendentes; testes locais não comprovam esses cenários.
+
 Auditoria e implementação iniciadas em 2026-10-14, fuso America/Sao_Paulo. Base de trabalho: branch local `version_2.0`, HEAD `fc380bb00d9aa9f9a453761f961a5231f294707c`; as alterações desta implementação permanecem locais e sem commit. Histórico efetivamente realizado: [resumo.md](resumo.md).
 
 ## 1. Visão geral

@@ -489,3 +489,11 @@ O caminho pronto para validação local está em [dist/ds4linux_1.4.0_all.deb](/
 - **Riscos:** a regra nova ainda não foi carregada pelo udev real; depende do nome/ordem lexical e pode haver outro override local com o mesmo nome `99-z-ds4linux.rules`; compatibilidade com versões fora dos alvos não foi validada.
 - **Próxima tarefa após validação do pacote:** INSTALL-01; depois, retomar BT-01 e HARDWARE-01 com o controle e o jogo no Hydra.
 
+# Manutenção 2.2.0 — 2026-10-22
+
+- Baseline: 258 testes passaram em `venv/bin/python` 3.12.14 com `QT_QPA_PLATFORM=offscreen`; Ruff passou. O Python 3.14 do sistema não tinha `PySide6` nem `evdev`, por isso não representava o ambiente do projeto.
+- A consulta de foco X11 executava três processos `xprop` por ciclo: janela ativa, título e PID. O título e PID agora são obtidos no mesmo processo; um teste de contrato verifica as duas chamadas e o parsing.
+- `venv/bin/pip-audit -r requirements-ci.txt --strict --progress-spinner off` não encontrou vulnerabilidades conhecidas nas dependências fixadas. A auditoria não substitui validação de código ou hardware.
+- Nenhum asset ou dependência foi removido: os candidatos vistos ainda têm uso ou não tiveram inutilidade comprovada. Não houve instalação no host nem teste com controle físico.
+- Validação final: 259 testes passaram, Ruff e `compileall` passaram; `bash -n`, `git diff --check` e o builder/verificador do pacote `ds4linux_2.2.0_all.deb` passaram. A validação do `.desktop` apresentou apenas um aviso de múltiplas categorias principais.
+

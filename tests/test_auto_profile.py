@@ -44,6 +44,23 @@ class TestAutoProfileAsync(unittest.TestCase):
 
         ap_mod.AUTO_PROFILE_FILE = self._old_file
         self._tmp.cleanup()
+
+    def test_x11_foreground_reads_title_and_pid_in_one_window_query(self):
+        ap = AutoProfileManager()
+        outputs = [
+            "_NET_ACTIVE_WINDOW(WINDOW): window id # 0x1234\n",
+            '_NET_WM_NAME(UTF8_STRING) = "Game Window"\n_NET_WM_PID(CARDINAL) = 4321\n',
+        ]
+        with mock.patch("src.engine.auto_profile.subprocess.run") as run, \
+                mock.patch.object(ap, "_proc_name_from_pid", return_value="game") as proc_name:
+            run.side_effect = [mock.Mock(stdout=output) for output in outputs]
+            self.assertEqual(ap._get_foreground_x11(), ("game", "Game Window"))
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[1].args[0],
+                             ["xprop", "-id", "0x1234", "_NET_WM_NAME", "_NET_WM_PID"])
+            proc_name.assert_called_once_with(4321)
+        ap.stop()
+
     def test_check_now_returns_immediately(self):
         """xprop must never run on the caller's (GUI) thread."""
         ap = AutoProfileManager()
