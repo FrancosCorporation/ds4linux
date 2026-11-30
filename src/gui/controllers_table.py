@@ -6,7 +6,6 @@ from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QColorDialog,
     QComboBox,
     QHeaderView,
@@ -26,7 +25,7 @@ CREATE_NEW_TEXT = "➕ Criar Novo..."
 class ControllersTableWidget(QWidget):
     """
     DS4Windows-style controllers table.
-    Columns: #, ID, Status, Ex, Battery, Link Profile ☑, Selected Profile ▼, Color █, Editar
+    Columns: #, ID, Status, Grab, Battery, Virtual output, Profile, Color, Edit
 
     Dynamically shows only connected controllers - starts empty.
     """
@@ -50,7 +49,7 @@ class ControllersTableWidget(QWidget):
         self.table.setColumnCount(9)
         self.table.setHorizontalHeaderLabels([
             "#", "ID", "Status", "Grab", "Bateria",
-            "Perfil vinculado", "Perfil selecionado", "Cor", "Editar"
+            "Saída virtual", "Perfil selecionado", "Cor", "Editar"
         ])
         header = self.table.horizontalHeader()
         header.setStretchLastSection(True)
@@ -185,12 +184,18 @@ class ControllersTableWidget(QWidget):
                         status_item.setForeground(QColor("#6bff6b"))
                     ex_item = self.table.item(r, 3)
                     if ex_item:
-                        ex_item.setText("🔑")
-                        ex_item.setToolTip("Device Grabber Active")
+                        ex_item.setText("🔑" if slot.input_grabbed else "⚠")
+                        ex_item.setToolTip(
+                            "Entrada física capturada exclusivamente" if slot.input_grabbed
+                            else "Entrada física não capturada; pode haver entrada duplicada no jogo."
+                        )
                     bat_item = self.table.item(r, 4)
                     if bat_item:
                         level = slot.battery_level
                         bat_item.setText(f"{level}%" if level is not None else "--")
+                    output_item = self.table.item(r, 5)
+                    if output_item:
+                        output_item.setText(self._output_name(slot))
                     self._set_led_color_cell(r, slot)
                 else:
                     # Device disconnected
@@ -202,7 +207,7 @@ class ControllersTableWidget(QWidget):
         self.table.insertRow(row)
 
         # Column 0: Index
-        idx_item = QTableWidgetItem(str(row + 1))
+        idx_item = QTableWidgetItem(str(slot.slot_id + 1))
         idx_item.setTextAlignment(Qt.AlignCenter)
         self.table.setItem(row, 0, idx_item)
 
@@ -262,11 +267,10 @@ class ControllersTableWidget(QWidget):
             bat_item.setText("--")
         self.table.setItem(row, 4, bat_item)
 
-        # Column 5: Link Profile checkbox
-        link_chk = QCheckBox()
-        link_chk.setChecked(True)
-        link_chk.setStyleSheet("margin-left: 40%; margin-right: 40%;")
-        self.table.setCellWidget(row, 5, link_chk)
+        # Column 5: actual virtual identity, independent of the profile name.
+        output_item = QTableWidgetItem(self._output_name(slot))
+        output_item.setToolTip("Tipo de controle virtual que o jogo recebe")
+        self.table.setItem(row, 5, output_item)
 
         # Column 6: Profile combo box
         profile_combo = QComboBox()
@@ -320,6 +324,13 @@ class ControllersTableWidget(QWidget):
             self.table.cellClicked.connect(self._on_color_cell_clicked)
             self._color_cell_connected = True
 
+    @staticmethod
+    def _output_name(slot) -> str:
+        profile = slot.profile
+        if profile is None:
+            return "—"
+        return "Xbox 360" if profile.device_type.value == "xbox" else "PlayStation 4"
+
     def _on_color_cell_clicked(self, row: int, col: int):
         """Open color dialog when LED color cell is clicked."""
         if col != 7:
@@ -359,7 +370,9 @@ class ControllersTableWidget(QWidget):
         pm = self.multi_manager._profile_manager
         profile = pm.load_profile(profile_name)
         if profile:
-            slot.set_profile(profile)
+            if slot.set_profile(profile) is not False:
+                self._refresh_row(slot_id)
+                self.profile_changed_signal.emit(slot_id, profile_name)
 
     def _create_new_profile(self, slot_id: int):
         """Create a new profile via input dialog."""

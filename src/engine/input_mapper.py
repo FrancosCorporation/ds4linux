@@ -2,6 +2,8 @@ import math
 from dataclasses import dataclass, field
 from enum import Enum
 
+from evdev import ecodes as e
+
 from ..constants import (
     DS4_TO_PS4_BTN_MAP,
     DS4_TO_XBOX_BTN_MAP,
@@ -167,6 +169,11 @@ class InputMapper:
         if pressed:
             virtual_code = self.profile.button_maps.get(ds4_code)
             if virtual_code is None:
+                return None
+            if (self.profile.device_type == VirtualDeviceType.XBOX
+                    and virtual_code in (e.BTN_TL2, e.BTN_TR2)):
+                # Trigger travel is already emitted through ABS_Z/ABS_RZ.
+                # These keys are deliberately absent from the Xbox device.
                 return None
             self._btn_state[ds4_code] = True
             self._written_virtual[ds4_code] = virtual_code

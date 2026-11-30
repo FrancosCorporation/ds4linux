@@ -32,6 +32,10 @@ def wait_until(predicate, timeout=2.0):
 
 
 class TestAutoProfileAsync(unittest.TestCase):
+    def test_empty_rule_never_matches_every_game(self):
+        self.assertFalse(AutoProfileRule(name="bad", profile="Xbox 360").is_match("game.exe", "Game"))
+        self.assertFalse(AutoProfileRule(name="bad", program=" ", profile="Xbox 360").is_match("game.exe", "Game"))
+
     def setUp(self):
         import src.engine.auto_profile as ap_mod
 

@@ -5,6 +5,7 @@ import logging
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QIcon, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QFormLayout,
     QGroupBox,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QPushButton,
+    QScrollArea,
     QSystemTrayIcon,
     QTabWidget,
     QTextEdit,
@@ -113,14 +115,36 @@ class MainWindow(QMainWindow):
 
         self._profiles_tab = QTabWidget()
         self._profiles_tab.setDocumentMode(True)
+        profile_hint = QLabel("Selecione um controle na aba Controles e clique em Editar para configurar o perfil.\n"
+                              "Para jogos que exigem XInput, escolha a saída Xbox 360.")
+        profile_hint.setAlignment(Qt.AlignCenter)
+        profile_hint.setWordWrap(True)
+        self._profiles_tab.addTab(profile_hint, "Como configurar")
         self.tabs.addTab(self._profiles_tab, "Perfil")
 
         self.tabs.addTab(AutoProfilesTab(self._auto_profile), "Auto Perfis")
         self.tabs.addTab(self._build_settings_tab(), "Configurações")
 
+        log_page = QWidget()
+        log_layout = QVBoxLayout(log_page)
+        log_layout.setContentsMargins(12, 12, 12, 12)
+        log_header = QHBoxLayout()
+        log_title = QLabel("Diagnóstico do aplicativo")
+        log_title.setObjectName("sectionTitle")
+        log_header.addWidget(log_title)
+        log_header.addStretch()
+        copy_log = QPushButton("Copiar log")
+        copy_log.clicked.connect(self._copy_log)
+        log_header.addWidget(copy_log)
+        clear_log = QPushButton("Limpar tela")
+        clear_log.clicked.connect(self._log_text_clear)
+        log_header.addWidget(clear_log)
+        log_layout.addLayout(log_header)
         self._log_text = QTextEdit()
         self._log_text.setReadOnly(True)
-        self.tabs.addTab(self._log_text, "Log")
+        self._log_text.setPlaceholderText("Os eventos do controle e do aplicativo aparecerão aqui.")
+        log_layout.addWidget(self._log_text)
+        self.tabs.addTab(log_page, "Log")
 
         self.statusBar().showMessage("Pronto")
 
@@ -135,7 +159,6 @@ class MainWindow(QMainWindow):
         about_form.addRow("Aplicativo:", QLabel(f"{APP_NAME} v{APP_VERSION}"))
         about_form.addRow("Driver:", QLabel("udev + uinput (sem root)"))
         about_form.addRow("Emulação:", QLabel("Xbox 360 / PlayStation 4"))
-        layout.addWidget(about)
 
         setup = QGroupBox("Sistema")
         setup_layout = QVBoxLayout(setup)
@@ -174,9 +197,15 @@ class MainWindow(QMainWindow):
         tray_layout.addWidget(self.close_to_tray_cb)
         layout.addWidget(tray_group)
 
+        layout.addWidget(about)
+
         layout.addStretch()
         self._refresh_system_status()
-        return page
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setWidget(page)
+        return scroll
 
     # ------------------------------------------------------------------
     def _setup_tray(self):
@@ -216,9 +245,18 @@ class MainWindow(QMainWindow):
         if self._log_text.document().blockCount() > 800:
             self._log_text.clear()
 
+    def _copy_log(self):
+        QApplication.clipboard().setText(self._log_text.toPlainText())
+        self.statusBar().showMessage("Log copiado", 3000)
+
+    def _log_text_clear(self):
+        self._log_text.clear()
+        self.statusBar().showMessage("Log limpo", 3000)
+
     # ------------------------------------------------------------------
     def _connect_signals(self):
         self._controllers_table.controller_edit.connect(self._on_controller_edit)
+        self._controllers_table.profile_changed_signal.connect(lambda *_: self._update_status())
         self._multi_manager.device_connected_signal.connect(self._on_devices_changed)
         self._multi_manager.device_disconnected_signal.connect(self._on_devices_changed)
         # Auto-profile: apply the profile bound to the foreground game on ALL
@@ -285,9 +323,17 @@ class MainWindow(QMainWindow):
         self._connected_count = len(connected)
         if connected:
             text = f"{len(connected)} controle(s) conectado(s)"
-            self.status_chip.setText(f"● {text}")
+            outputs = sorted({
+                "Xbox 360" if s.profile.device_type.value == "xbox" else "PlayStation 4"
+                for s in connected if s.profile is not None
+            })
+            output_text = ", ".join(outputs) or "desconhecida"
+            self.status_chip.setText(f"● {text} · saída: {output_text}")
+            self.status_chip.setToolTip(
+                "O controle físico é DualShock 4. A saída virtual é o tipo recebido pelo jogo."
+            )
             self.status_chip.setStyleSheet("color:#6bff6b; font-weight:bold;")
-            self.statusBar().showMessage(text)
+            self.statusBar().showMessage(f"{text} · saída virtual: {output_text}")
         else:
             self.status_chip.setText("○ Nenhum controle conectado")
             self.status_chip.setStyleSheet("color:#8a8fa3;")
@@ -343,6 +389,7 @@ class MainWindow(QMainWindow):
 
     def _on_profile_saved(self):
         self._controllers_table.refresh()
+        self._update_status()
 
     def _on_auto_profile_apply(self, profile_name: str):
         try:
@@ -356,6 +403,7 @@ class MainWindow(QMainWindow):
             self._auto_profile.report_profile_application(profile_name, applied)
             if applied:
                 self._controllers_table.refresh()
+                self._update_status()
                 self._osd.notify(f"Perfil: {profile_name}", level="info")
             else:
                 logger.warning("Auto-profile '%s' was not applied to any controller", profile_name)

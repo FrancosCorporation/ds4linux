@@ -6,6 +6,12 @@ from src.engine.input_mapper import InputMapper, ProfileConfig
 
 
 class TestButtonMapping(unittest.TestCase):
+    def test_xbox_trigger_buttons_are_suppressed_but_axes_remain(self):
+        mapper = InputMapper(ProfileConfig(button_maps={e.BTN_TR2: e.BTN_TR2}))
+        self.assertIsNone(mapper.map_button(e.BTN_TR2, 1))
+        self.assertIsNone(mapper.map_button(e.BTN_TR2, 0))
+        self.assertEqual(mapper.map_axes(e.ABS_RZ, 255), [(e.ABS_RZ, 255)])
+
     def test_ev_key_repeat_does_not_release_held_destination(self):
         mapper = InputMapper(ProfileConfig(button_maps={e.BTN_SOUTH: e.BTN_A}))
         self.assertEqual(mapper.map_button(e.BTN_SOUTH, 1), (e.BTN_A, 1))

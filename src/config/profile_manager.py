@@ -121,8 +121,6 @@ class ProfileManager(QObject):
         profiles = []
         for f in PROFILE_DIR.glob("*.json"):
             profiles.append(f.stem)
-        if "default" not in [p.lower() for p in profiles]:
-            profiles.insert(0, "Default")
         return sorted(profiles, key=str.lower)
 
     def load_profile(self, name: str, remember: bool = True) -> ProfileConfig:

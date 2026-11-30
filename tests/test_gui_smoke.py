@@ -8,13 +8,14 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from evdev import ecodes as e
-from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication
 
 _app = QApplication.instance() or QApplication([])
@@ -100,6 +101,35 @@ class FakeRunningWorker:
 
     def isRunning(self):
         return self.running
+
+
+class TestControllersTable(unittest.TestCase):
+    def test_lone_second_slot_keeps_its_identity_and_updates(self):
+        from src.gui.controllers_table import ControllersTableWidget
+
+        slot = mock.MagicMock()
+        slot.slot_id = 1
+        slot.is_connected = True
+        slot.device = SimpleNamespace(name="DS4", uniq="", phys="bluetooth")
+        slot.input_grabbed = False
+        slot.battery_level = 42
+        slot.profile = SimpleNamespace(name="Xbox 360", device_type=VirtualDeviceType.XBOX)
+        slot.get_led_color.return_value = (0, 212, 170)
+        manager = mock.MagicMock()
+        manager.get_all_slots.return_value = [slot]
+        manager.get_slot.return_value = slot
+        manager._profile_manager.list_profiles.return_value = ["Xbox 360"]
+        table = ControllersTableWidget(manager)
+        try:
+            table.refresh()
+            self.assertEqual(table.table.item(0, 0).text(), "2")
+            self.assertEqual(table.table.item(0, 5).text(), "Xbox 360")
+            slot.battery_level = 31
+            table._refresh_row(1)
+            self.assertEqual(table.table.item(0, 4).text(), "31%")
+            self.assertEqual(table.table.item(0, 3).text(), "⚠")
+        finally:
+            _destroy_widget(table)
 
 
 class TestOverlayGeometry(unittest.TestCase):
@@ -267,6 +297,23 @@ class TestProfileEditor(unittest.TestCase):
     def tearDown(self):
         _destroy_widget(getattr(self, "editor", None))
 
+    def test_wheel_over_numeric_field_scrolls_editor_without_changing_value(self):
+        from src.config.profile_manager import ProfileManager
+        from src.gui.controller_tab import ProfileEditorWindow
+
+        editor = self.editor = ProfileEditorWindow(0, FakeSlot(), ProfileManager())
+        editor.resize(760, 430)
+        editor.show()
+        _app.processEvents()
+        bar = editor.body_scroll.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        before = editor.ls_deadzone.value()
+        wheel = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, -120),
+                            Qt.NoButton, Qt.NoModifier, Qt.ScrollUpdate, False)
+        QApplication.sendEvent(editor.ls_deadzone, wheel)
+        self.assertGreater(bar.value(), 0)
+        self.assertEqual(editor.ls_deadzone.value(), before)
+
     def test_editor_builds_and_saves(self):
         from src.config.profile_manager import ProfileManager
         from src.gui.controller_tab import ProfileEditorWindow
@@ -300,9 +347,12 @@ class TestProfileEditor(unittest.TestCase):
 
         slot = FakeSlot()
         editor = self.editor = ProfileEditorWindow(0, slot, ProfileManager())
+        editor.mapping_tab.set_mappings({e.BTN_NORTH: e.BTN_WEST})
         editor.device_type_combo.setCurrentIndex(editor.device_type_combo.findData(VirtualDeviceType.PS4))
         self.assertEqual(slot.virtual_device.device_type, VirtualDeviceType.XBOX)
         self.assertEqual(editor._current_profile.device_type, VirtualDeviceType.XBOX)
+        self.assertEqual(editor.mapping_tab.get_mappings()[e.BTN_NORTH], e.BTN_NORTH)
+        self.assertIn("suporte nativo", editor.output_hint.text())
 
     def test_unimplemented_profile_controls_are_disabled_and_explained(self):
         from src.config.profile_manager import ProfileManager

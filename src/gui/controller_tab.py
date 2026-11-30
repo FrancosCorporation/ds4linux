@@ -5,9 +5,10 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
@@ -31,8 +32,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..config.profile_manager import ProfileManager
-from ..constants import DS4Btn
+from ..config.profile_manager import ProfileManager, sanitize_profile_name
+from ..constants import DS4_TO_PS4_BTN_MAP, DS4_TO_XBOX_BTN_MAP, DS4Btn
 from ..engine.input_mapper import AxisConfig, ProfileConfig, TriggerConfig
 from ..engine.virtual_device import VirtualDeviceType as VDT
 from .color_dialog import ColorDialog
@@ -130,9 +131,15 @@ class ProfileEditorWindow(QWidget):
         self.device_type_combo = QComboBox()
         self.device_type_combo.addItem("Xbox 360", VDT.XBOX)
         self.device_type_combo.addItem("PlayStation 4", VDT.PS4)
+        self.device_type_combo.setAccessibleName("Tipo do controle virtual")
         profile_row.addWidget(self.device_type_combo)
         profile_row.addStretch()
         header.addLayout(profile_row)
+
+        self.output_hint = QLabel()
+        self.output_hint.setObjectName("dimLabel")
+        self.output_hint.setWordWrap(True)
+        header.addWidget(self.output_hint)
 
         options_row = QHBoxLayout()
         options_row.addStretch()
@@ -173,13 +180,14 @@ class ProfileEditorWindow(QWidget):
         self.right_tabs.addTab(_ScrollPage(self._build_other_tab()), "Outros")
         body.addWidget(self.right_tabs, 2)
 
-        body_scroll = QScrollArea()
-        body_scroll.setObjectName("profileEditorBodyScroll")
-        body_scroll.setWidgetResizable(True)
-        body_scroll.setFrameShape(QFrame.NoFrame)
-        body_scroll.setMinimumSize(0, 0)
-        body_scroll.setWidget(body_widget)
-        root.addWidget(body_scroll, 1)
+        self.body_scroll = QScrollArea()
+        self.body_scroll.setObjectName("profileEditorBodyScroll")
+        self.body_scroll.setWidgetResizable(True)
+        self.body_scroll.setFrameShape(QFrame.NoFrame)
+        self.body_scroll.setMinimumSize(0, 0)
+        self.body_scroll.setWidget(body_widget)
+        root.addWidget(self.body_scroll, 1)
+        QApplication.instance().installEventFilter(self)
 
         # ---------------- footer ----------------
         footer = QHBoxLayout()
@@ -690,6 +698,7 @@ class ProfileEditorWindow(QWidget):
         if idx >= 0:
             self.device_type_combo.setCurrentIndex(idx)
         self.device_type_combo.blockSignals(False)
+        self._update_output_hint()
 
         self.mapping_tab.set_device_type(profile.device_type)
         self.mapping_tab.set_mappings(profile.button_maps)
@@ -779,6 +788,17 @@ class ProfileEditorWindow(QWidget):
         if not name:
             QMessageBox.warning(self, "Nome vazio", "Informe um nome para o perfil.")
             return
+        if sanitize_profile_name(name) is None:
+            QMessageBox.warning(self, "Nome inválido", "Use até 64 caracteres, sem barras ou caracteres especiais de arquivo.")
+            return
+        original_name = self._current_profile.name if self._current_profile else None
+        if name != original_name and name in self.profile_manager.list_profiles():
+            reply = QMessageBox.question(
+                self, "Substituir perfil?", f'O perfil "{name}" já existe. Deseja substituí-lo?',
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            if reply != QMessageBox.Yes:
+                return
 
         profile = copy.deepcopy(self._current_profile or ProfileConfig(name=name))
         profile.name = name
@@ -823,11 +843,10 @@ class ProfileEditorWindow(QWidget):
         )
         profile.led_brightness = self.lightbar_brightness.value()
         profile.poll_rate_ms = self._poll_values[self.poll_rate.currentIndex()]
-        self._current_profile = profile
-
         if not self.profile_manager.save_profile(name, profile):
             QMessageBox.critical(self, "Erro", "Não foi possível salvar o perfil.")
             return
+        self._current_profile = profile
 
         if self.slot is not None:
             applied = self.slot.set_profile(copy.deepcopy(profile))
@@ -888,7 +907,29 @@ class ProfileEditorWindow(QWidget):
         device_type = self.device_type_combo.currentData()
         if not device_type:
             return
+        previous_type = self.mapping_tab._device_type
+        old_defaults = DS4_TO_XBOX_BTN_MAP if previous_type == VDT.XBOX else DS4_TO_PS4_BTN_MAP
+        new_defaults = DS4_TO_XBOX_BTN_MAP if device_type == VDT.XBOX else DS4_TO_PS4_BTN_MAP
+        mappings = self.mapping_tab.get_mappings()
+        for physical, old_target in old_defaults.items():
+            if mappings.get(physical) == old_target:
+                if physical in new_defaults:
+                    mappings[physical] = new_defaults[physical]
+                else:
+                    mappings.pop(physical)
+        self.mapping_tab.set_mappings(mappings)
         self.mapping_tab.set_device_type(device_type)
+        self._update_output_hint()
+
+    def _update_output_hint(self):
+        if self.device_type_combo.currentData() == VDT.XBOX:
+            hint = ("Saída Xbox 360 (XInput): recomendada para jogos que aceitam apenas controle Xbox. "
+                    "Os gatilhos L2/R2 usam eixos; OPTIONS abre o menu como START.")
+        else:
+            hint = ("Saída PlayStation 4: use em jogos com suporte nativo a DualShock 4. "
+                    "Jogos que exigem XInput precisam da saída Xbox 360.")
+        self.output_hint.setText(hint)
+        self.device_type_combo.setToolTip(hint)
 
     def _set_led_color(self, rgb, update_profile=True):
         color = QColor(*rgb)
@@ -1183,15 +1224,38 @@ class ProfileEditorWindow(QWidget):
         this when swapping profile tabs.
         """
         self._disconnect_raw_worker()
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self)
 
     def closeEvent(self, event):
         self._disconnect_raw_worker()
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self)
 
         if self.keep_size_cb.isChecked():
             self._settings.setValue("profile_editor/geometry", self.saveGeometry())
         else:
             self._settings.remove("profile_editor/geometry")
         super().closeEvent(event)
+
+    def eventFilter(self, watched, event):
+        if (event.type() == QEvent.Wheel and isinstance(watched, QWidget)
+                and (watched is self or self.isAncestorOf(watched))):
+            area = watched
+            while area is not None and area is not self and not isinstance(area, QScrollArea):
+                area = area.parentWidget() if hasattr(area, "parentWidget") else None
+            if not isinstance(area, QScrollArea) or area.verticalScrollBar().maximum() == 0:
+                area = self.body_scroll
+            bar = area.verticalScrollBar()
+            if bar.maximum() > 0:
+                pixels = event.pixelDelta().y()
+                amount = pixels if pixels else event.angleDelta().y() / 120 * 40
+                bar.setValue(round(bar.value() - amount))
+                event.accept()
+                return True
+        return super().eventFilter(watched, event)
 
 
 class ProfileTabWidget(ProfileEditorWindow):

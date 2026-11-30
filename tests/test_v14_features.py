@@ -734,15 +734,18 @@ class TestFFHandshakePath(unittest.TestCase):
         self.assertIsNone(vdev.uinput)
         self.assertFalse(vdev.is_active())
 
-    def test_virtual_key_capabilities_cover_default_trigger_button_maps(self):
+    def test_virtual_key_capabilities_keep_xbox_start_at_joystick_button_7(self):
         from evdev import ecodes as e
 
         from src.engine.virtual_device import VirtualDevice, VirtualDeviceType
 
-        for device_type in (VirtualDeviceType.XBOX, VirtualDeviceType.PS4):
-            caps, *_ = VirtualDevice(device_type)._build_capabilities()
-            self.assertIn(e.BTN_TL2, caps[e.EV_KEY])
-            self.assertIn(e.BTN_TR2, caps[e.EV_KEY])
+        xbox, *_ = VirtualDevice(VirtualDeviceType.XBOX)._build_capabilities()
+        ps4, *_ = VirtualDevice(VirtualDeviceType.PS4)._build_capabilities()
+        self.assertNotIn(e.BTN_TL2, xbox[e.EV_KEY])
+        self.assertNotIn(e.BTN_TR2, xbox[e.EV_KEY])
+        self.assertEqual(sorted(set(xbox[e.EV_KEY])).index(e.BTN_START), 7)
+        self.assertIn(e.BTN_TL2, ps4[e.EV_KEY])
+        self.assertIn(e.BTN_TR2, ps4[e.EV_KEY])
 
     def test_virtual_device_does_not_claim_pointing_stick_property(self):
         from src.engine import virtual_device

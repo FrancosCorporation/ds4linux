@@ -35,7 +35,7 @@ class AutoProfileRule:
     enabled: bool = True
 
     def is_match(self, process_name: str, window_title: str) -> bool:
-        if not self.enabled:
+        if not self.enabled or not self.profile.strip() or not (self.program.strip() or self.title.strip()):
             return False
         proc = (process_name or "").lower()
         title = (window_title or "").lower()

@@ -5,6 +5,26 @@ Todas as mudanças notáveis neste projeto são documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.3.0] - 2026-11-30
+
+### Corrigido
+
+- Saída Xbox 360: gatilhos permanecem em eixos, sem deslocar BACK/START na enumeração de botões.
+- Atualizações de bateria, estado e captura física usam o número real do slot mesmo quando somente o segundo controle está conectado.
+- Regras automáticas sem programa ou título deixam de corresponder a todos os jogos.
+- A roda do mouse rola o editor de perfil sobre campos e abas sem alterar os valores dos campos.
+
+### Melhorado
+
+- Interface de Controles mostra o tipo de saída virtual independente do nome do perfil.
+- Editor de perfil explica as saídas, converte mapeamentos padrão ao mudar o tipo e confirma antes de substituir outro perfil.
+- Auto Perfis mostra estado vazio e atualiza a lista de perfis; Configurações e Log ganharam navegação e ações mais claras.
+- A lista de perfis exibe somente perfis salvos, sem um item “Default” inexistente.
+
+### Verificado
+
+- 263 testes locais passaram; a interface foi apresentada em uma prévia isolada antes da atualização do host.
+
 ## [2.2.0] - 2026-10-22
 
 ### Melhorado

@@ -75,6 +75,20 @@ class _RuleDialog(QDialog):
         btns.rejected.connect(self.reject)
         layout.addWidget(btns)
 
+    def accept(self):
+        if not self.name_edit.text().strip():
+            QMessageBox.warning(self, "Nome obrigatório", "Informe um nome para a regra.")
+            self.name_edit.setFocus()
+            return
+        if not (self.program_edit.text().strip() or self.title_edit.text().strip()):
+            QMessageBox.warning(self, "Jogo obrigatório", "Informe o programa ou o título da janela.")
+            self.program_edit.setFocus()
+            return
+        if not self.profile_combo.currentText():
+            QMessageBox.warning(self, "Perfil obrigatório", "Selecione um perfil existente.")
+            return
+        super().accept()
+
     def get_rule(self) -> AutoProfileRule:
         return AutoProfileRule(
             name=self.name_edit.text().strip(),
@@ -130,10 +144,21 @@ class AutoProfilesTab(QWidget):
 
         self.revert_check = QCheckBox("Reverter ao perfil padrão ao sair do jogo")
         self.revert_check.setChecked(self._ap.get_revert_to_default())
+        self.revert_check.setToolTip(
+            "Quando ativo, este perfil também substitui o perfil selecionado manualmente "
+            "se nenhuma regra de jogo corresponder."
+        )
         ctrl_layout.addWidget(self.revert_check)
 
         ctrl_layout.addStretch()
         layout.addWidget(ctrl_group)
+        hint = QLabel(
+            "O perfil padrão acima controla a saída virtual quando nenhuma regra corresponde. "
+            "Escolha Xbox 360 para jogos que exigem XInput."
+        )
+        hint.setObjectName("dimLabel")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
 
         # ── Rules table ───────────────────────────────────────
         self.table = QTableWidget()
@@ -153,6 +178,11 @@ class AutoProfilesTab(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
         layout.addWidget(self.table, 1)
+        self.empty_hint = QLabel("Nenhuma regra criada. Adicione uma regra para trocar o perfil ao abrir um jogo.")
+        self.empty_hint.setObjectName("dimLabel")
+        self.empty_hint.setAlignment(Qt.AlignCenter)
+        self.empty_hint.setWordWrap(True)
+        layout.addWidget(self.empty_hint)
 
         # ── Action buttons ────────────────────────────────────
         btn_layout = QHBoxLayout()
@@ -186,6 +216,20 @@ class AutoProfilesTab(QWidget):
         self._ap.active_profile_changed.connect(self._on_active_profile_changed)
         self._ap.detection_state_changed.connect(self._on_detection_state)
         self._ap.rules_changed.connect(self._refresh_table)
+        self.table.itemSelectionChanged.connect(self._update_rule_actions)
+        if self._profile_manager is not None:
+            self._profile_manager.profiles_changed.connect(self._refresh_profiles)
+
+    def _refresh_profiles(self):
+        selected = self.default_combo.currentText()
+        self.default_combo.blockSignals(True)
+        self.default_combo.clear()
+        self.default_combo.addItems([""] + _list_profiles(self._ap))
+        valid_selection = selected if self.default_combo.findText(selected) >= 0 else ""
+        self.default_combo.setCurrentText(valid_selection)
+        self.default_combo.blockSignals(False)
+        if selected != valid_selection:
+            self._ap.set_default_profile("")
 
     # ── Table ─────────────────────────────────────────────────
     def _refresh_table(self):
@@ -204,6 +248,14 @@ class AutoProfilesTab(QWidget):
             self.table.setItem(i, 3, QTableWidgetItem(r.title))
             self.table.setItem(i, 4, QTableWidgetItem(r.profile))
         self.table.resizeRowsToContents()
+        self.table.setVisible(bool(rules))
+        self.empty_hint.setVisible(not rules)
+        self._update_rule_actions()
+
+    def _update_rule_actions(self):
+        selected = self.table.currentRow() >= 0
+        self.edit_btn.setEnabled(selected)
+        self.delete_btn.setEnabled(selected)
 
     # ── Actions ───────────────────────────────────────────────
     def _on_add_rule(self):

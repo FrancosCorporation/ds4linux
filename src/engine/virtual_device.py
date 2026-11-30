@@ -35,22 +35,24 @@ class VirtualDevice:
             e.BTN_GAMEPAD,
             e.BTN_TL,
             e.BTN_TR,
-            e.BTN_TL2,
-            e.BTN_TR2,
             e.BTN_THUMBL,
             e.BTN_THUMBR,
             e.BTN_START,
             e.BTN_SELECT,
             e.BTN_MODE,
-            e.BTN_TOUCH,
             e.BTN_DPAD_UP,
             e.BTN_DPAD_DOWN,
             e.BTN_DPAD_LEFT,
             e.BTN_DPAD_RIGHT,
         )
         if device_type == VirtualDeviceType.XBOX:
+            # Xbox triggers are ABS_Z/ABS_RZ. Advertising them as buttons
+            # shifts BACK/START from joystick indices 6/7 to 8/9.
             return common + (e.BTN_A, e.BTN_B, e.BTN_X, e.BTN_Y)
         return common + (
+            e.BTN_TL2,
+            e.BTN_TR2,
+            e.BTN_TOUCH,
             e.BTN_SOUTH,
             e.BTN_EAST,
             e.BTN_NORTH,
