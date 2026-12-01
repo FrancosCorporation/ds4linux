@@ -167,7 +167,7 @@ class TestInstallerSmoke(unittest.TestCase):
 
     def test_bluetooth_uhid_devices_match_without_usb_parent_attributes(self):
         rules = (REPOSITORY / "udev/99-ds4linux.rules").read_text(encoding="utf-8")
-        for product in ("09CC", "0BA0", "05C4"):
+        for product in ("09CC", "0BA0", "05C4", "0CE6"):
             hid_parent = f'KERNELS=="0005:054C:{product}.*"'
             self.assertGreaterEqual(
                 rules.count(hid_parent),

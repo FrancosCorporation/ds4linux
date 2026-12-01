@@ -90,6 +90,12 @@ class ProfileEditorWindow(QWidget):
         # is shared until first write — code smell).
         self._hat_x = 0
         self._hat_y = 0
+        self._raw_stick_values: dict[int, int] = {}
+        self._calibration_limits: dict[int, tuple[float, float]] | None = None
+        self._captured_range: dict[int, tuple[float, float]] = {}
+        self._range_timer = QTimer(self)
+        self._range_timer.setSingleShot(True)
+        self._range_timer.timeout.connect(self._finish_range_calibration)
         self._trace_mapping_text = "Mapeamento: aguardando entrada"
         self.setStyleSheet(get_stylesheet())
 
@@ -228,12 +234,12 @@ class ProfileEditorWindow(QWidget):
         side.addWidget(dpad_group)
 
         touchpad_group = QGroupBox("Touchpad")
-        touchpad_group.setEnabled(False)
-        touchpad_group.setToolTip("A conversão do touchpad ainda não está implementada (FUT-09).")
         touchpad_form = QFormLayout(touchpad_group)
         touchpad_form.setSpacing(8)
         self.touchpad_mode = QComboBox()
-        self.touchpad_mode.addItems(["Desativado", "Modo Mouse", "Modo Controles"])
+        self.touchpad_mode.addItem("Desativado", "off")
+        self.touchpad_mode.addItem("Mouse, taps e rolagem", "mouse")
+        self.touchpad_mode.addItem("Taps e rolagem", "gestures")
         touchpad_form.addRow("Modo:", self.touchpad_mode)
         self.touchpad_jitter = QDoubleSpinBox()
         self.touchpad_jitter.setRange(0.0, 1.0)
@@ -241,7 +247,7 @@ class ProfileEditorWindow(QWidget):
         self.touchpad_jitter.setDecimals(2)
         touchpad_form.addRow("Jitter:", self.touchpad_jitter)
         side.addWidget(touchpad_group)
-        touchpad_notice = QLabel("Touchpad para mouse/controles indisponível nesta versão (FUT-09).")
+        touchpad_notice = QLabel("Um dedo: mover e tocar para clique esquerdo. Dois dedos: tocar para clique direito ou deslizar para rolar. Requer acesso HID ao controle.")
         touchpad_notice.setWordWrap(True)
         touchpad_notice.setObjectName("dimLabel")
         side.addWidget(touchpad_notice)
@@ -407,7 +413,7 @@ class ProfileEditorWindow(QWidget):
 
         sticks_group = QGroupBox("Analógicos (LS / RS)")
         grid = QGridLayout(sticks_group)
-        grid.setHorizontalSpacing(10)
+        grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(8)
         grid.addWidget(self._header_label(""), 0, 0)
         grid.addWidget(self._header_label("LS"), 0, 1)
@@ -433,6 +439,7 @@ class ProfileEditorWindow(QWidget):
         self.rs_curve = QComboBox()
         for combo in (self.ls_curve, self.rs_curve):
             combo.addItems(["Linear", "Exponential", "Quadratic"])
+            combo.setMaximumWidth(78)
         self._grid_row(grid, 5, "Output Curve:", self.ls_curve, self.rs_curve)
 
         self.ls_square = QCheckBox()
@@ -453,7 +460,36 @@ class ProfileEditorWindow(QWidget):
         self.ls_inverted = QCheckBox()
         self.rs_inverted = QCheckBox()
         self._grid_row(grid, 9, "Invertido:", self.ls_inverted, self.rs_inverted)
+        self.ls_center_x = self._double(-0.3, 0.3, 0.0)
+        self.rs_center_x = self._double(-0.3, 0.3, 0.0)
+        self._grid_row(grid, 10, "Centro X:", self.ls_center_x, self.rs_center_x)
+        self.ls_center_y = self._double(-0.3, 0.3, 0.0)
+        self.rs_center_y = self._double(-0.3, 0.3, 0.0)
+        self._grid_row(grid, 11, "Centro Y:", self.ls_center_y, self.rs_center_y)
         layout.addWidget(sticks_group)
+
+        center_row = QHBoxLayout()
+        calibrate_button = QPushButton("Capturar centro dos analógicos")
+        calibrate_button.setToolTip("Solte os dois analógicos e clique para usar a posição atual como centro. Salve o perfil para aplicar.")
+        calibrate_button.clicked.connect(self._capture_stick_centers)
+        center_row.addWidget(calibrate_button)
+        layout.addLayout(center_row)
+        self.center_status = QLabel("Solte os analógicos antes de calibrar.")
+        self.center_status.setWordWrap(True)
+        layout.addWidget(self.center_status)
+        range_row = QHBoxLayout()
+        self.calibrate_range_btn = QPushButton("Calibrar alcance (4 s)")
+        self.calibrate_range_btn.setToolTip("Gire os dois analógicos até as bordas durante quatro segundos. Salve o perfil depois.")
+        self.calibrate_range_btn.clicked.connect(self._start_range_calibration)
+        range_row.addWidget(self.calibrate_range_btn)
+        reset_range_btn = QPushButton("Restaurar")
+        reset_range_btn.setToolTip("Voltar ao alcance original do controle. Salve o perfil para aplicar.")
+        reset_range_btn.clicked.connect(self._reset_range_calibration)
+        range_row.addWidget(reset_range_btn)
+        layout.addLayout(range_row)
+        self.range_status = QLabel("Alcance padrão: 100%.")
+        self.range_status.setWordWrap(True)
+        layout.addWidget(self.range_status)
 
         triggers_group = QGroupBox("Gatilhos (L2 / R2)")
         tgrid = QGridLayout(triggers_group)
@@ -499,7 +535,7 @@ class ProfileEditorWindow(QWidget):
         spin.setValue(value)
         if suffix:
             spin.setSuffix(suffix)
-        spin.setMaximumWidth(110)
+        spin.setMaximumWidth(78)
         return spin
 
     @staticmethod
@@ -572,23 +608,23 @@ class ProfileEditorWindow(QWidget):
         layout.setSpacing(12)
 
         group = QGroupBox("Giroscópio")
-        group.setEnabled(False)
-        group.setToolTip("A interface de mouse/calibração ainda não está implementada (FUT-08).")
         form = QFormLayout(group)
         form.setSpacing(8)
         self.gyro_enable = QCheckBox("Habilitar giroscópio")
         form.addRow(self.gyro_enable)
         self.gyro_mode = QComboBox()
-        self.gyro_mode.addItems(["Desativado", "Mouse", "Mouse (só ao mirar)"])
+        self.gyro_mode.addItem("Desativado", "off")
+        self.gyro_mode.addItem("Mouse", "mouse")
+        self.gyro_mode.addItem("Mouse (R2 pressionado)", "aim")
         form.addRow("Modo:", self.gyro_mode)
         self.gyro_sensitivity = self._double(0.1, 10.0, 1.0)
         form.addRow("Sensibilidade:", self.gyro_sensitivity)
         self.gyro_calibrate_btn = QPushButton("Calibrar")
+        self.gyro_calibrate_btn.clicked.connect(self._calibrate_gyro)
         form.addRow(self.gyro_calibrate_btn)
         layout.addWidget(group)
         notice = QLabel(
-            "Mouse e calibração por giroscópio estão indisponíveis (FUT-08). "
-            "O fluxo de movimento DSU para emuladores permanece ativo."
+            "Deixe o controle parado ao calibrar. O mouse virtual é criado somente quando esta opção está ativa; o fluxo DSU continua disponível."
         )
         notice.setWordWrap(True)
         notice.setObjectName("dimLabel")
@@ -638,6 +674,11 @@ class ProfileEditorWindow(QWidget):
             ]
         )
         conn_layout.addRow("Polling:", self.poll_rate)
+        self.button_debounce = QSpinBox()
+        self.button_debounce.setRange(0, 50)
+        self.button_debounce.setSuffix(" ms")
+        self.button_debounce.setToolTip("Ignora pressionamentos mais curtos que este tempo. Zero desativa o filtro; valores maiores acrescentam atraso aos botões.")
+        conn_layout.addRow("Filtro de botões:", self.button_debounce)
         layout.addWidget(conn_group)
 
         layout.addStretch()
@@ -649,6 +690,10 @@ class ProfileEditorWindow(QWidget):
     def _connect_signals(self):
         self.device_type_combo.currentIndexChanged.connect(self._on_device_type_changed)
         self.lightbar_brightness.valueChanged.connect(self._on_lightbar_brightness)
+        self.gyro_enable.toggled.connect(self._on_gyro_enabled)
+        self.gyro_mode.currentIndexChanged.connect(
+            lambda: self.gyro_enable.setChecked(self.gyro_mode.currentData() != "off")
+        )
         worker = self.slot.worker if self.slot is not None else None
         if worker is not None:
             try:
@@ -691,6 +736,9 @@ class ProfileEditorWindow(QWidget):
         profile = self._current_profile
         if not profile:
             return
+        self._range_timer.stop()
+        self._calibration_limits = None
+        self.calibrate_range_btn.setEnabled(True)
 
         # Keep the combo quiet while we sync it
         self.device_type_combo.blockSignals(True)
@@ -740,6 +788,22 @@ class ProfileEditorWindow(QWidget):
             self.rt_antideadzone,
             self.rt_sensitivity,
         )
+        self.ls_center_x.setValue(profile.left_stick.center_x)
+        self.ls_center_y.setValue(profile.left_stick.center_y)
+        self.rs_center_x.setValue(profile.right_stick.center_x)
+        self.rs_center_y.setValue(profile.right_stick.center_y)
+        self.button_debounce.setValue(profile.button_debounce_ms)
+        self._captured_range.clear()
+        self.touchpad_mode.setCurrentIndex(max(0, self.touchpad_mode.findData(profile.touchpad_mode)))
+        self.touchpad_jitter.setValue(profile.touchpad_jitter)
+        self.gyro_mode.setCurrentIndex(max(0, self.gyro_mode.findData(profile.gyro_mode)))
+        self.gyro_enable.setChecked(profile.gyro_mode != "off")
+        self.gyro_sensitivity.setValue(profile.gyro_sensitivity)
+        self.range_status.setText("Alcance salvo no perfil." if any(
+            (axis.min_x != -1.0 or axis.max_x != 1.0 or
+             axis.min_y != -1.0 or axis.max_y != 1.0)
+            for axis in (profile.left_stick, profile.right_stick)
+        ) else "Alcance padrão: 100%.")
 
         self._set_led_color(profile.led_color, update_profile=False)
         self.lightbar_brightness.setValue(profile.led_brightness)
@@ -817,6 +881,12 @@ class ProfileEditorWindow(QWidget):
             square_stick_value=self.ls_square_value.value(),
             rotation=self.ls_rotation.value(),
             inverted=self.ls_inverted.isChecked(),
+            center_x=self.ls_center_x.value(),
+            center_y=self.ls_center_y.value(),
+            min_x=self._range_value(0, self._current_profile.left_stick.min_x),
+            max_x=self._range_value(0, self._current_profile.left_stick.max_x, True),
+            min_y=self._range_value(1, self._current_profile.left_stick.min_y),
+            max_y=self._range_value(1, self._current_profile.left_stick.max_y, True),
         )
         profile.right_stick = AxisConfig(
             deadzone=self.rs_deadzone.value(),
@@ -828,6 +898,12 @@ class ProfileEditorWindow(QWidget):
             square_stick_value=self.rs_square_value.value(),
             rotation=self.rs_rotation.value(),
             inverted=self.rs_inverted.isChecked(),
+            center_x=self.rs_center_x.value(),
+            center_y=self.rs_center_y.value(),
+            min_x=self._range_value(2, self._current_profile.right_stick.min_x),
+            max_x=self._range_value(2, self._current_profile.right_stick.max_x, True),
+            min_y=self._range_value(3, self._current_profile.right_stick.min_y),
+            max_y=self._range_value(3, self._current_profile.right_stick.max_y, True),
         )
         profile.left_trigger = TriggerConfig(
             deadzone=self.lt_deadzone.value(),
@@ -843,6 +919,11 @@ class ProfileEditorWindow(QWidget):
         )
         profile.led_brightness = self.lightbar_brightness.value()
         profile.poll_rate_ms = self._poll_values[self.poll_rate.currentIndex()]
+        profile.button_debounce_ms = self.button_debounce.value()
+        profile.touchpad_mode = self.touchpad_mode.currentData() or "off"
+        profile.touchpad_jitter = self.touchpad_jitter.value()
+        profile.gyro_mode = self.gyro_mode.currentData() or "off"
+        profile.gyro_sensitivity = self.gyro_sensitivity.value()
         if not self.profile_manager.save_profile(name, profile):
             QMessageBox.critical(self, "Erro", "Não foi possível salvar o perfil.")
             return
@@ -952,8 +1033,132 @@ class ProfileEditorWindow(QWidget):
     # ------------------------------------------------------------------
     # Live readings
     # ------------------------------------------------------------------
+    def _on_gyro_enabled(self, enabled: bool):
+        if enabled and self.gyro_mode.currentData() == "off":
+            self.gyro_mode.setCurrentIndex(1)
+        elif not enabled and self.gyro_mode.currentData() != "off":
+            self.gyro_mode.setCurrentIndex(0)
+
+    def _calibrate_gyro(self):
+        reader = getattr(self.slot, "_motion_reader", None) if self.slot else None
+        if reader is None or self._current_profile is None:
+            QMessageBox.information(self, "Giroscópio", "Conecte um controle com leitura HID para calibrar.")
+            return
+        _, _, _, pitch, yaw, _ = self.slot.motion_provider.get_motion()
+        self._current_profile.gyro_bias_pitch = max(-20.0, min(20.0, pitch))
+        self._current_profile.gyro_bias_yaw = max(-20.0, min(20.0, yaw))
+        QMessageBox.information(self, "Giroscópio", "Centro capturado. Salve o perfil para aplicar.")
+
+    @staticmethod
+    def _raw_axis_ratio(raw: int, info) -> float:
+        lo = getattr(info, "min", 0)
+        hi = getattr(info, "max", 255)
+        center = (lo + hi + 1) / 2.0 if hi > lo else 128.0
+        span = hi - center if raw >= center else center - lo
+        return max(-1.0, min(1.0, (raw - center) / span if span > 0 else 0.0))
+
+    def _axis_info(self, code: int):
+        worker = self.slot.worker if self.slot is not None else None
+        device = getattr(worker, "_device", None)
+        if device is not None:
+            try:
+                return device.absinfo(code)
+            except (AttributeError, OSError):
+                pass
+        return None
+
+    def _start_range_calibration(self):
+        from evdev import ecodes as e
+
+        worker = self.slot.worker if self.slot is not None else None
+        if worker is None or not getattr(worker, "_running", False):
+            self.range_status.setText("Conecte o controle para calibrar.")
+            return
+        self._calibration_limits = {
+            code: (1.0, -1.0)
+            for code in (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY)
+        }
+        self.calibrate_range_btn.setEnabled(False)
+        self.range_status.setText("Gire os dois analógicos até as bordas...")
+        self._range_timer.start(4000)
+
+    def _finish_range_calibration(self):
+        self.calibrate_range_btn.setEnabled(True)
+        limits = self._calibration_limits
+        self._calibration_limits = None
+        if not limits or any(low > -0.3 or high < 0.3
+                             for low, high in limits.values()):
+            self.range_status.setText("Alcance incompleto; repita girando ambos os analógicos.")
+            return
+        self._captured_range = {
+            code: (round(low, 2), round(high, 2))
+            for code, (low, high) in limits.items()
+        }
+        self.range_status.setText("Alcance capturado. Salve o perfil para aplicar.")
+
+    def _reset_range_calibration(self):
+        from evdev import ecodes as e
+
+        self._range_timer.stop()
+        self._calibration_limits = None
+        self.calibrate_range_btn.setEnabled(True)
+        self._captured_range = {
+            code: (-1.0, 1.0)
+            for code in (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY)
+        }
+        self.range_status.setText("Alcance padrão selecionado. Salve o perfil para aplicar.")
+
+    def _range_value(self, axis_index: int, fallback: float, maximum: bool = False) -> float:
+        from evdev import ecodes as e
+
+        codes = (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY)
+        pair = getattr(self, "_captured_range", {}).get(codes[axis_index])
+        return pair[int(maximum)] if pair else fallback
+
+    def _capture_stick_centers(self):
+        from evdev import ecodes as e
+
+        worker = self.slot.worker if self.slot is not None else None
+        if worker is None or not getattr(worker, "_running", False):
+            self.center_status.setText("Conecte o controle para calibrar.")
+            return
+
+        device = getattr(worker, "_device", None)
+        widgets = (
+            (e.ABS_X, self.ls_center_x), (e.ABS_Y, self.ls_center_y),
+            (e.ABS_RX, self.rs_center_x), (e.ABS_RY, self.rs_center_y),
+        )
+        centers = []
+        for code, widget in widgets:
+            info = None
+            if device is not None:
+                try:
+                    info = device.absinfo(code)
+                except (AttributeError, OSError):
+                    pass
+            raw = (getattr(info, "value", None) if info is not None
+                   else self._raw_stick_values.get(code))
+            if raw is None:
+                self.center_status.setText("Aguardando leitura dos quatro eixos.")
+                return
+            ratio = self._raw_axis_ratio(raw, info)
+            if abs(ratio) > 0.3:
+                self.center_status.setText("Analógico fora do centro; solte e tente novamente.")
+                return
+            centers.append((widget, ratio))
+        for widget, ratio in centers:
+            widget.setValue(round(ratio, 2))
+        self.center_status.setText("Centro capturado. Salve o perfil para aplicar.")
+
     def _on_raw_event(self, event_type: int, code: int, value: int):
         from evdev import ecodes as e
+
+        if event_type == e.EV_ABS and code in (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY):
+            self._raw_stick_values[code] = value
+            if self._calibration_limits is not None:
+                low, high = self._calibration_limits[code]
+                ratio = self._raw_axis_ratio(value, self._axis_info(code))
+                self._calibration_limits[code] = min(low, ratio), max(high, ratio)
 
         self._record_physical_trace(event_type, code, value)
 
@@ -1229,6 +1434,7 @@ class ProfileEditorWindow(QWidget):
             app.removeEventFilter(self)
 
     def closeEvent(self, event):
+        self._range_timer.stop()
         self._disconnect_raw_worker()
         app = QApplication.instance()
         if app is not None:

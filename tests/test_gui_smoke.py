@@ -305,7 +305,7 @@ class TestProfileEditor(unittest.TestCase):
         editor.resize(760, 430)
         editor.show()
         _app.processEvents()
-        bar = editor.body_scroll.verticalScrollBar()
+        bar = editor.right_tabs.currentWidget().verticalScrollBar()
         self.assertGreater(bar.maximum(), 0)
         before = editor.ls_deadzone.value()
         wheel = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, -120),
@@ -324,12 +324,40 @@ class TestProfileEditor(unittest.TestCase):
 
         editor.profile_name_edit.setText("Teste UI")
         editor.mapping_tab.set_mappings({304: 308})
+        editor.ls_center_x.setValue(0.06)
+        editor.button_debounce.setValue(8)
+        editor.touchpad_mode.setCurrentIndex(2)
+        editor.gyro_mode.setCurrentIndex(1)
         editor._save_profile()
 
         loaded = pm.load_profile("Teste UI")
         self.assertEqual(loaded.name, "Teste UI")
         self.assertEqual(loaded.button_maps.get(304), 308)
+        self.assertEqual(loaded.left_stick.center_x, 0.06)
+        self.assertEqual(loaded.button_debounce_ms, 8)
+        self.assertEqual(loaded.touchpad_mode, "gestures")
+        self.assertEqual(loaded.gyro_mode, "mouse")
         self.assertIsNotNone(slot.profile)
+
+    def test_range_calibration_records_both_sticks(self):
+        from src.config.profile_manager import ProfileManager
+        from src.gui.controller_tab import ProfileEditorWindow
+
+        slot = FakeSlot()
+        editor = self.editor = ProfileEditorWindow(0, slot, ProfileManager())
+        slot._worker = type("Worker", (), {"_running": True, "_device": None})()
+        editor._start_range_calibration()
+        for code in (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY):
+            editor._on_raw_event(e.EV_ABS, code, 10)
+            editor._on_raw_event(e.EV_ABS, code, 245)
+        editor._range_timer.stop()
+        editor._finish_range_calibration()
+        self.assertIn("capturado", editor.range_status.text())
+        editor.profile_name_edit.setText("Range Test")
+        editor._save_profile()
+        saved = editor.profile_manager.load_profile("Range Test")
+        self.assertGreater(saved.left_stick.min_x, -1.0)
+        self.assertLess(saved.right_stick.max_y, 1.0)
 
     def test_led_color_is_tuple(self):
         from src.config.profile_manager import ProfileManager
@@ -354,25 +382,21 @@ class TestProfileEditor(unittest.TestCase):
         self.assertEqual(editor.mapping_tab.get_mappings()[e.BTN_NORTH], e.BTN_NORTH)
         self.assertIn("suporte nativo", editor.output_hint.text())
 
-    def test_unimplemented_profile_controls_are_disabled_and_explained(self):
+    def test_remaining_unimplemented_profile_controls_are_disabled(self):
         from src.config.profile_manager import ProfileManager
         from src.gui.controller_tab import ProfileEditorWindow
 
         editor = self.editor = ProfileEditorWindow(0, FakeSlot(), ProfileManager())
         for control in (
-            editor.touchpad_mode,
-            editor.touchpad_jitter,
             editor.rumble_enable,
             editor.rumble_intensity,
-            editor.gyro_enable,
-            editor.gyro_mode,
-            editor.gyro_sensitivity,
-            editor.gyro_calibrate_btn,
             editor.led_mode,
             editor.auto_reconnect,
         ):
             self.assertFalse(control.isEnabled(), control.objectName() or type(control).__name__)
         self.assertTrue(editor.rumble_test_btn.isEnabled())
+        self.assertTrue(editor.touchpad_mode.isEnabled())
+        self.assertTrue(editor.gyro_mode.isEnabled())
         self.assertEqual(editor.led_mode.count(), 1)
 
     def test_diagnostic_capture_compares_physical_and_virtual_dpad_events(self):

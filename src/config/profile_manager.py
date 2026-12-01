@@ -421,6 +421,12 @@ class ProfileManager(QObject):
                 "curve_input": profile.left_stick.curve_input,
                 "rotation": profile.left_stick.rotation,
                 "inverted": profile.left_stick.inverted,
+                "center_x": profile.left_stick.center_x,
+                "center_y": profile.left_stick.center_y,
+                "min_x": profile.left_stick.min_x,
+                "max_x": profile.left_stick.max_x,
+                "min_y": profile.left_stick.min_y,
+                "max_y": profile.left_stick.max_y,
             },
             "right_stick": {
                 "deadzone": profile.right_stick.deadzone,
@@ -433,6 +439,12 @@ class ProfileManager(QObject):
                 "curve_input": profile.right_stick.curve_input,
                 "rotation": profile.right_stick.rotation,
                 "inverted": profile.right_stick.inverted,
+                "center_x": profile.right_stick.center_x,
+                "center_y": profile.right_stick.center_y,
+                "min_x": profile.right_stick.min_x,
+                "max_x": profile.right_stick.max_x,
+                "min_y": profile.right_stick.min_y,
+                "max_y": profile.right_stick.max_y,
             },
             "left_trigger": {
                 "deadzone": profile.left_trigger.deadzone,
@@ -449,6 +461,13 @@ class ProfileManager(QObject):
             "led_color": profile.led_color,
             "led_brightness": profile.led_brightness,
             "poll_rate_ms": profile.poll_rate_ms,
+            "button_debounce_ms": profile.button_debounce_ms,
+            "touchpad_mode": profile.touchpad_mode,
+            "touchpad_jitter": profile.touchpad_jitter,
+            "gyro_mode": profile.gyro_mode,
+            "gyro_sensitivity": profile.gyro_sensitivity,
+            "gyro_bias_pitch": profile.gyro_bias_pitch,
+            "gyro_bias_yaw": profile.gyro_bias_yaw,
             "macros": {
                 str(ds4_code): [
                     {
@@ -514,6 +533,17 @@ class ProfileManager(QObject):
         except (TypeError, ValueError):
             poll_rate_ms = 10
         poll_rate_ms = max(MIN_POLL_RATE_MS, min(MAX_POLL_RATE_MS, poll_rate_ms))
+        try:
+            button_debounce_ms = int(data.get("button_debounce_ms", 0))
+        except (TypeError, ValueError, OverflowError):
+            button_debounce_ms = 0
+        button_debounce_ms = max(0, min(50, button_debounce_ms))
+        touchpad_mode = data.get("touchpad_mode", "off")
+        if touchpad_mode not in ("off", "mouse", "gestures"):
+            touchpad_mode = "off"
+        gyro_mode = data.get("gyro_mode", "off")
+        if gyro_mode not in ("off", "mouse", "aim"):
+            gyro_mode = "off"
 
         dpad_output_mode = data.get("dpad_output_mode", "hat")
         if dpad_output_mode not in ("hat", "buttons"):
@@ -536,6 +566,13 @@ class ProfileManager(QObject):
             led_color=led_color,
             led_brightness=led_brightness,
             poll_rate_ms=poll_rate_ms,
+            button_debounce_ms=button_debounce_ms,
+            touchpad_mode=touchpad_mode,
+            touchpad_jitter=self._num(data.get("touchpad_jitter"), 0.1, 0.0, 1.0),
+            gyro_mode=gyro_mode,
+            gyro_sensitivity=self._num(data.get("gyro_sensitivity"), 1.0, 0.1, 10.0),
+            gyro_bias_pitch=self._num(data.get("gyro_bias_pitch"), 0.0, -20.0, 20.0),
+            gyro_bias_yaw=self._num(data.get("gyro_bias_yaw"), 0.0, -20.0, 20.0),
         )
 
     @staticmethod
@@ -574,6 +611,12 @@ class ProfileManager(QObject):
                 cfg.sensitivity = self._num(value, 1.0, 0.01, 20.0)
             elif key == "square_stick_value":
                 cfg.square_stick_value = self._num(value, 5.0, 0.0, 100.0)
+            elif key in ("center_x", "center_y"):
+                setattr(cfg, key, self._num(value, 0.0, -0.3, 0.3))
+            elif key in ("min_x", "min_y"):
+                setattr(cfg, key, self._num(value, -1.0, -1.0, -0.3))
+            elif key in ("max_x", "max_y"):
+                setattr(cfg, key, self._num(value, 1.0, 0.3, 1.0))
         return cfg
 
     def _trigger_config(self, raw) -> TriggerConfig:

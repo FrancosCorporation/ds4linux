@@ -782,6 +782,11 @@ class WorkerThread(QThread):
                         logger.debug("Worker: rumble deadline reached — stopping")
                         self._stop_rumble()
 
+                for code, value in mapper.flush_pending_buttons():
+                    write_event(EV_KEY, code, value)
+                    pending_sync[0] = True
+                self._flush_pending_sync(pending_sync, sync)
+
         except OSError as ex:
             logger.error("Worker: device read OSError: %s", ex)
         except Exception:
@@ -1128,7 +1133,9 @@ class WorkerThread(QThread):
             # Default False: an unpressed button on the very first report is
             # already "released", so we must not emit a burst of EV_KEY 0.
             prev_state = btn_state.get(ds4_code, False)
-            if prev_state == pressed:
+            if prev_state == pressed and not (
+                not pressed and mapper.has_pending_button_press(ds4_code)
+            ):
                 continue
             # map_button handles macro execution (macro-bound buttons are
             # consumed), state tracking and the virtual code lookup in one

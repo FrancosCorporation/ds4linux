@@ -55,20 +55,22 @@ vibração, LED e movimento para o jogo/emulador:
 | Dois controles | Slots independentes, cada um com seu perfil e LED |
 | Emulação virtual | `uinput` como Xbox 360 ou PS4, com botões, eixos e gatilhos |
 | D-pad | Recebido por botões evdev, HAT evdev ou HIDRAW; o perfil escolhe saída HAT (padrão) ou botões direcionais |
-| Ajustes finos | Dead zone, max zone, anti-dead zone, sensibilidade, curva, rotação e inversão por stick/gatilho |
-| Perfis | JSON por slot, importação/exportação validada e macros de botões |
+| Ajustes finos | Dead zone, max zone, anti-dead zone, sensibilidade, curva, rotação, inversão e calibração de centro e alcance dos analógicos |
+| Perfis | JSON por slot, importação/exportação validada, macros e filtro opcional de contatos rápidos de botões (0–50 ms) |
 | LED e vibração | Relatório HID/sysfs e encaminhamento de `EV_FF` quando o controle e o sistema suportam |
 | Auto-perfis | Pela janela em primeiro plano no X11; em Wayland o app diz que não confirma o foco e exige seleção manual |
 | Movimento DSU | Servidor CemuHook/DSU UDP em `127.0.0.1:26760` |
+| Mouse por movimento | Giroscópio como mouse, opcional por perfil, com sensibilidade e calibração de repouso; modo alternativo ativo apenas com R2 |
+| Touchpad | Movimento de mouse, toque para cliques e rolagem com dois dedos, opcionais por perfil e via leitura HID |
 | Diagnóstico “Leituras” | Compara evento físico → mapeamento → saída virtual, com exportação sem identificadores |
-| Qualidade | 258 testes automatizados + GitHub Actions em todas as branches ativas |
+| Qualidade | 276 testes automatizados + GitHub Actions em todas as branches ativas |
 
 **Ainda não implementado** (os controles aparecem desativados na interface):
-mouse pelo giroscópio, calibração, gestos/modos do touchpad, modos dinâmicos de
-LED e intensidade de vibração por perfil. O fluxo de movimento do giroscópio
-via DSU continua disponível. A funcionalidade depende do controle, do kernel e
-das permissões — a suíte automatizada **não** substitui a validação física em
-jogos.
+modos dinâmicos de LED e intensidade de vibração por perfil. As opções de mouse
+e touchpad criam um dispositivo virtual separado somente quando ativadas no
+perfil e exigem acesso a `hidraw` e `uinput`. O fluxo de movimento DSU continua
+disponível. A funcionalidade depende do controle, do kernel e das permissões —
+a suíte automatizada **não** substitui a validação física em jogos.
 
 ---
 
@@ -82,7 +84,7 @@ A descoberta usa o VID Sony `054c` e os PIDs abaixo, conforme
 | `09cc` | DualShock 4 (v2) | ✅ reconhecido |
 | `0ba0` | DualShock 4 (v2, outro lote) | ✅ reconhecido |
 | `05c4` | DualShock 4 (v1) | ✅ reconhecido |
-| `0ce6` | DualSense | ⚠️ **não** está na lista atual |
+| `0ce6` | DualSense | ✅ entrada evdev e leitura HID de movimento/touchpad; validação física pendente |
 
 “Reconhecido” significa que o código conhece o ID — não é certificação de
 compatibilidade em cada conexão, recurso ou jogo. Compatibilidade com Steam
@@ -261,13 +263,13 @@ QT_QPA_PLATFORM=offscreen python -m unittest tests.test_dpad tests.test_worker_d
 
 ## 📊 Estado do projeto
 
-- **Versão:** 2.3.0 (branch de desenvolvimento) — mudanças em
+- **Versão:** 2.4.0 (branch de desenvolvimento) — mudanças em
   [CHANGELOG.md](CHANGELOG.md), releases nas
   [tags do repositório](https://github.com/FrancosCorporation/ds4linux/releases)
 - **Backlog, evidências e validação pendente:** [plan.md](plan.md)
 - **Histórico de implementação e testes:** [resumo.md](resumo.md)
 - **Segurança e reporte de vulnerabilidade:** [SECURITY.md](SECURITY.md)
-- `version_2.3` é o nome da branch de desenvolvimento, alinhada à versão
+- `version_2.4` é o nome da branch de desenvolvimento, alinhada à versão
 
 ---
 

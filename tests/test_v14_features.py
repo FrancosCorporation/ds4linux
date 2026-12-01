@@ -49,6 +49,28 @@ class TestMacroPersistence(unittest.TestCase):
         pm_mod.CONFIG_FILE = self._old_config
         self._tmp.cleanup()
 
+    def test_stick_centers_and_button_filter_roundtrip(self):
+        from src.engine.input_mapper import ProfileConfig
+
+        profile = ProfileConfig(name="Calibration", button_debounce_ms=12)
+        profile.left_stick.center_x = 0.08
+        profile.right_stick.center_y = -0.05
+        profile.left_stick.min_x = -0.87
+        profile.left_stick.max_x = 0.91
+        profile.touchpad_mode = "gestures"
+        profile.gyro_mode = "aim"
+        profile.gyro_sensitivity = 2.5
+        self.assertTrue(self.pm.save_profile(profile.name, profile))
+        restored = self.pm.load_profile(profile.name)
+        self.assertEqual(restored.button_debounce_ms, 12)
+        self.assertEqual(restored.left_stick.center_x, 0.08)
+        self.assertEqual(restored.right_stick.center_y, -0.05)
+        self.assertEqual(restored.left_stick.min_x, -0.87)
+        self.assertEqual(restored.left_stick.max_x, 0.91)
+        self.assertEqual(restored.touchpad_mode, "gestures")
+        self.assertEqual(restored.gyro_mode, "aim")
+        self.assertEqual(restored.gyro_sensitivity, 2.5)
+
     def test_macro_roundtrip(self):
         from src.engine.input_mapper import MacroAction, ProfileConfig
 

@@ -3,7 +3,13 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from evdev import ecodes as e
+
+from src.constants import DUALSENSE_PID
+from src.engine.device_monitor import DeviceMonitor
 from src.engine.ds4_hidraw import find_ds4_hidraw
 from src.engine.led_controller import LEDController
 
@@ -66,6 +72,18 @@ class TestHidIdentity(unittest.TestCase):
                             sys_class_hidraw=self.hidraw_class),
             "/dev/hidraw1",
         )
+
+    def test_dualsense_gamepad_is_detected_but_touchpad_node_is_skipped(self):
+        fake = SimpleNamespace(
+            phys="usb-0000/input0", name="DualSense Wireless Controller",
+            info=SimpleNamespace(vendor=0x054C, product=DUALSENSE_PID),
+            capabilities=lambda: {e.EV_KEY: [e.BTN_SOUTH, e.BTN_EAST]},
+        )
+        monitor = DeviceMonitor()
+        with patch("src.engine.device_monitor.evdev.InputDevice", return_value=fake):
+            self.assertTrue(monitor._is_real_ds4("/dev/input/event1"))
+            fake.name = "DualSense Touchpad"
+            self.assertFalse(monitor._is_real_ds4("/dev/input/event2"))
 
     def test_ambiguous_global_fallback_is_refused(self):
         self.assertIsNone(find_ds4_hidraw(

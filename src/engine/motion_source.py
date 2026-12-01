@@ -27,8 +27,10 @@ import os
 import select
 import struct
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
+from ..constants import DUALSENSE_PID
 from .cemuhook_server import MotionProvider, dsu_battery_status
 
 logger = logging.getLogger(__name__)
@@ -74,6 +76,54 @@ def parse_ds4_motion(report: bytes) -> tuple[float, float, float, float, float, 
         gyro[2] / GYRO_LSB_PER_DEG_S,  # yaw
         gyro[0] / GYRO_LSB_PER_DEG_S,  # roll
     )
+
+
+def _dualsense_base(report: bytes) -> int | None:
+    if len(report) == 64 and report[0] == 0x01:
+        return 1
+    if len(report) == 78 and report[0] == 0x31:
+        return 3
+    return None
+
+
+def parse_dualsense_motion(report: bytes) -> tuple[float, float, float, float, float, float] | None:
+    base = _dualsense_base(report)
+    if base is None:
+        return None
+    gyro = struct.unpack_from("<3h", report, base + 15)
+    accel = struct.unpack_from("<3h", report, base + 21)
+    return (
+        *(value / ACCEL_LSB_PER_G for value in accel),
+        gyro[1] / GYRO_LSB_PER_DEG_S,
+        gyro[2] / GYRO_LSB_PER_DEG_S,
+        gyro[0] / GYRO_LSB_PER_DEG_S,
+    )
+
+
+def parse_touch_points(report: bytes, product_id: int = 0) -> tuple[tuple[int, int], ...] | None:
+    """Decode active touch contacts from a full DS4 or DualSense HID report."""
+    if product_id == DUALSENSE_PID:
+        base = _dualsense_base(report)
+        if base is None:
+            return None
+        start = base + 32
+    else:
+        base = _motion_offsets(report)
+        if base is None or len(report) not in (64, 78):
+            return None
+        count = report[base + 32]
+        if count == 0:
+            return None  # no touch sample in this HID packet
+        if count > (3 if len(report) == 64 else 4):
+            return None
+        start = base + 34 + (count - 1) * 9
+    points = []
+    for offset in (start, start + 4):
+        contact, x_lo, xy, y_hi = report[offset:offset + 4]
+        if not contact & 0x80:
+            points.append((x_lo | ((xy & 0x0F) << 8),
+                           (xy >> 4) | (y_hi << 4)))
+    return tuple(points)
 
 
 def parse_ds4_battery(report: bytes) -> tuple[int, bool] | None:
@@ -158,10 +208,14 @@ class DS4MotionProvider(MotionProvider):
 class DS4MotionReader(threading.Thread):
     """Reads raw DS4 input reports from hidraw and feeds a provider."""
 
-    def __init__(self, hidraw_path: str, provider: DS4MotionProvider):
+    def __init__(self, hidraw_path: str, provider: DS4MotionProvider,
+                 product_id: int = 0,
+                 on_report: Callable[[bytes, tuple | None], None] | None = None):
         super().__init__(name=f"ds4-motion-{Path(hidraw_path).name}", daemon=True)
         self._path = hidraw_path
         self._provider = provider
+        self._product_id = product_id
+        self._on_report = on_report
         self._stop_event = threading.Event()
 
     def stop(self) -> None:
@@ -194,10 +248,16 @@ class DS4MotionReader(threading.Thread):
                     break
                 if not data:
                     break  # EOF (e.g. device gone)
-                sample = parse_ds4_motion(data)
+                sample = (parse_dualsense_motion(data) if self._product_id == DUALSENSE_PID
+                          else parse_ds4_motion(data))
                 if sample is not None:
                     self._provider.update(sample)
-                battery = parse_ds4_battery(data)
+                if self._on_report is not None:
+                    try:
+                        self._on_report(data, sample)
+                    except Exception:
+                        logger.exception("Motion report callback failed")
+                battery = parse_ds4_battery(data) if self._product_id != DUALSENSE_PID else None
                 if battery is not None:
                     capacity, charging = battery
                     self._provider.battery = dsu_battery_status(capacity, charging)

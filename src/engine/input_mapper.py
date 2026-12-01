@@ -1,4 +1,5 @@
 import math
+import time
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -34,6 +35,12 @@ class AxisConfig:
     curve_input: int = 0
     rotation: int = 0
     inverted: bool = False
+    center_x: float = 0.0
+    center_y: float = 0.0
+    min_x: float = -1.0
+    max_x: float = 1.0
+    min_y: float = -1.0
+    max_y: float = 1.0
 
 
 @dataclass
@@ -67,6 +74,13 @@ class ProfileConfig:
     led_brightness: int = 255
     # Worker select() tick in milliseconds (1-1000 Hz); 10 ms by default.
     poll_rate_ms: int = 10
+    button_debounce_ms: int = 0
+    touchpad_mode: str = "off"
+    touchpad_jitter: float = 0.1
+    gyro_mode: str = "off"
+    gyro_sensitivity: float = 1.0
+    gyro_bias_pitch: float = 0.0
+    gyro_bias_yaw: float = 0.0
 
     def get_button_map(self, physical_code: int) -> int | None:
         return self.button_maps.get(physical_code)
@@ -98,6 +112,7 @@ class InputMapper:
         # buttons deliberately mapped to A). Only emit release when the last
         # source lets go, or an unrelated held input would be cancelled.
         self._virtual_button_sources: dict[int, set[int]] = {}
+        self._pending_button_presses: dict[int, float] = {}
 
     def set_profile(self, profile: ProfileConfig):
         self.profile = profile
@@ -133,6 +148,9 @@ class InputMapper:
         """True when the profile binds a macro to this physical button."""
         return bool(self.profile and ds4_code in self.profile.macros)
 
+    def has_pending_button_press(self, ds4_code: int) -> bool:
+        return ds4_code in self._pending_button_presses
+
     def maybe_execute_macro(self, ds4_code: int, value: int) -> bool:
         """Fire the macro bound to ``ds4_code`` (on press only).
 
@@ -147,6 +165,36 @@ class InputMapper:
         return True
 
     def map_button(self, ds4_code: int, value: int) -> tuple | None:
+        delay_ms = max(0, min(50, int(self.profile.button_debounce_ms)))
+        if (delay_ms and value in (0, 1, 2)
+                and (ds4_code in self.profile.button_maps
+                     or self.is_macro_button(ds4_code))):
+            if value == 0:
+                if self._pending_button_presses.pop(ds4_code, None) is not None:
+                    return None
+            elif self._btn_state.get(ds4_code):
+                return None
+            elif ds4_code not in self._pending_button_presses:
+                self._pending_button_presses[ds4_code] = time.monotonic() + delay_ms / 1000
+                return None
+            else:
+                return None
+        return self._map_button_immediate(ds4_code, value)
+
+    def flush_pending_buttons(self) -> list[tuple[int, int]]:
+        """Emit presses held beyond the profile's optional debounce interval."""
+        now = time.monotonic()
+        ready = [code for code, deadline in self._pending_button_presses.items()
+                 if deadline <= now]
+        outputs = []
+        for code in ready:
+            self._pending_button_presses.pop(code, None)
+            result = self._map_button_immediate(code, 1)
+            if result:
+                outputs.append(result)
+        return outputs
+
+    def _map_button_immediate(self, ds4_code: int, value: int) -> tuple | None:
         # Linux EV_KEY values are 0=release, 1=press, 2=repeat. A repeat is
         # still down; treating it as release breaks held keys in some drivers.
         if value not in (0, 1, 2):
@@ -229,9 +277,11 @@ class InputMapper:
             raw_x, raw_y = (self._stick_raw[code] for code in axis_codes)
             x_info, y_info = (self._axis_infos.get(code) for code in axis_codes)
             x = self._normalize_axis(raw_x, MAX_AXIS_VALUE, cfg, is_stick=True,
-                                     axis_info=x_info)
+                                     axis_info=x_info, center_offset=cfg.center_x,
+                                     range_min=cfg.min_x, range_max=cfg.max_x)
             y = self._normalize_axis(raw_y, MAX_AXIS_VALUE, cfg, is_stick=True,
-                                     axis_info=y_info)
+                                     axis_info=y_info, center_offset=cfg.center_y,
+                                     range_min=cfg.min_y, range_max=cfg.max_y)
             rotation = int(self._setting(cfg.rotation, 0, -360, 360))
             angle = math.radians(rotation % 360)
             if angle:
@@ -283,13 +333,20 @@ class InputMapper:
         return (virtual_code, value)
 
     def _normalize_axis(self, raw: int, max_val: int, cfg: AxisConfig,
-                        is_stick: bool = False, axis_info=None) -> int:
+                        is_stick: bool = False, axis_info=None,
+                        center_offset: float = 0.0,
+                        range_min: float = -1.0, range_max: float = 1.0) -> int:
         if is_stick:
             lo = getattr(axis_info, "min", 0)
             hi = getattr(axis_info, "max", 255)
             center = (lo + hi + 1) / 2.0 if hi > lo else 128.0
             span = (hi - center) if raw >= center else (center - lo)
             ratio = ((raw - center) / span) if span > 0 else (raw - 128) / 127.0
+            offset = self._setting(center_offset, 0.0, -0.3, 0.3)
+            low = self._setting(range_min, -1.0, -1.0, -0.3)
+            high = self._setting(range_max, 1.0, 0.3, 1.0)
+            span = high - offset if ratio >= offset else offset - low
+            ratio = (ratio - offset) / max(0.01, span)
             ratio = max(-1.0, min(1.0, ratio))
             flat = max(0.0, float(getattr(axis_info, "flat", 0) or 0))
             flat_ratio = flat / max(1.0, (hi - lo) / 2.0)
@@ -368,6 +425,7 @@ class InputMapper:
         return max(minimum, min(maximum, number))
 
     def reset_state(self):
+        self._pending_button_presses.clear()
         self._axis_state.clear()
         self._btn_state.clear()
         self._written_virtual.clear()

@@ -68,6 +68,7 @@ class LEDController:
         # from the GUI thread (set_color), the worker (set_rumble) and the
         # DSU rumble handler thread concurrently.
         self._hid_fd = -1
+        self._hid_output_enabled = True
         self._hid_lock = threading.RLock()
 
         if led_path:
@@ -184,7 +185,7 @@ class LEDController:
         """Set LED path — the base LED directory (e.g. /sys/class/leds/input171)."""
         self._discover_led_paths(led_path)
 
-    def set_hid_device(self, hid_path: Path):
+    def set_hid_device(self, hid_path: Path | None):
         """Set the specific HID device path for this controller (e.g. /dev/hidraw3)."""
         with self._hid_lock:
             if self._hid_device_path != hid_path:
@@ -192,6 +193,14 @@ class LEDController:
                 self._transport = None
             self._hid_device_path = hid_path
         logger.info(f"LEDController HID device set to: {hid_path}")
+
+    def set_hid_output_enabled(self, enabled: bool):
+        """Prevent DS4 formatted output reports from reaching other models."""
+        with self._hid_lock:
+            self._hid_output_enabled = enabled
+            if not enabled:
+                self._close_hid_fd()
+                self._hid_device_path = None
 
     # ------------------------------------------------------------------
     # Color setting — multi-fallback cascade
@@ -260,6 +269,8 @@ class LEDController:
         cannot interleave a close between open and write.
         """
         with self._hid_lock:
+            if not self._hid_output_enabled:
+                return False
             try:
                 fd = self._open_hid()
                 if fd < 0:

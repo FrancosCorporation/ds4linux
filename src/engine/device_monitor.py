@@ -6,7 +6,7 @@ import evdev
 import pyudev
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
-from ..constants import DS4_PIDS, DS4_VID
+from ..constants import DS4_VID, SUPPORTED_CONTROLLER_PIDS
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +108,7 @@ class DeviceMonitor(QObject):
             if "uinput" in (dev.phys or "").lower():
                 return False
             # Must be a DS4 vendor and recognized PID
-            if dev.info.vendor != DS4_VID or dev.info.product not in DS4_PIDS:
+            if dev.info.vendor != DS4_VID or dev.info.product not in SUPPORTED_CONTROLLER_PIDS:
                 return False
             # Must have button capabilities (EV_KEY = 0x01)
             caps = dev.capabilities()

@@ -56,17 +56,19 @@ and motion back to the game or emulator:
 | Two controllers | Independent slots, each with its own profile and LED |
 | Virtual device | `uinput` as Xbox 360 or PS4, with buttons, axes and triggers |
 | D-pad | Received as evdev buttons, evdev HAT or HIDRAW; the profile picks HAT output (default) or directional buttons |
-| Fine tuning | Dead zone, max zone, anti-dead zone, sensitivity, curve, rotation and inversion per stick/trigger |
-| Profiles | JSON per slot, validated import/export and button macros |
+| Fine tuning | Dead zone, max zone, anti-dead zone, sensitivity, curve, rotation, inversion, and stick center/range calibration |
+| Profiles | JSON per slot, validated import/export, button macros, and optional button contact filtering |
 | LED and rumble | HID/sysfs reports and `EV_FF` forwarding when controller and system support it |
 | Auto-profiles | By foreground window on X11; on Wayland the app states it cannot confirm focus and asks for manual selection |
 | DSU motion | CemuHook/DSU UDP server on `127.0.0.1:26760` |
+| Motion mouse | Optional gyro mouse with sensitivity, resting bias calibration, and an R2-only mode |
+| Touchpad | Optional pointer movement, tap clicks, and two-finger scrolling through HID reports |
 | “Readings” diagnostics | Compares physical event → mapping → virtual output, with export that strips device identifiers |
-| Quality | 258 automated tests + GitHub Actions on every active branch |
+| Quality | 276 automated tests + GitHub Actions on every active branch |
 
 **Not implemented yet** (the matching controls appear disabled in the UI):
-gyro-to-mouse, calibration, touchpad gestures/modes, dynamic LED modes and
-per-profile rumble intensity. Gyro motion streaming to DSU is available.
+dynamic LED modes and per-profile rumble intensity. Pointer features require
+access to `hidraw` and `uinput`; gyro motion streaming to DSU remains available.
 Behaviour depends on the controller, kernel and permissions — the automated
 suite **does not** replace physical testing in games.
 
@@ -82,7 +84,7 @@ Discovery uses Sony VID `054c` and the PIDs below, as declared in
 | `09cc` | DualShock 4 (v2) | ✅ recognised |
 | `0ba0` | DualShock 4 (v2, other batch) | ✅ recognised |
 | `05c4` | DualShock 4 (v1) | ✅ recognised |
-| `0ce6` | DualSense | ⚠️ **not** in the current list |
+| `0ce6` | DualSense | ✅ evdev input and HID motion/touchpad parsing; physical validation pending |
 
 “Recognised” means the code knows the ID — it is not a compatibility
 certification for every connection, feature or game. Steam Input, SDL,
@@ -264,13 +266,13 @@ QT_QPA_PLATFORM=offscreen python -m unittest tests.test_dpad tests.test_worker_d
 
 ## 📊 Project status
 
-- **Version:** 2.3.0 (development branch) — changes in
+- **Version:** 2.4.0 (development branch) — changes in
   [CHANGELOG.md](CHANGELOG.md), releases on the
   [repository tags](https://github.com/FrancosCorporation/ds4linux/releases)
 - **Backlog, evidence and pending validation:** [plan.md](plan.md)
 - **Implementation and test history:** [resumo.md](resumo.md)
 - Security policy: [SECURITY.md](SECURITY.md)
-- `version_2.3` is the development branch name, aligned with this version
+- `version_2.4` is the development branch name, aligned with this version
 
 ---
 

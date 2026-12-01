@@ -199,9 +199,11 @@ DS4_VID = 0x054C
 DS4_PID = 0x09CC
 DS4_PID_DONGLE = 0x0BA0
 DS4_PID_ALT = 0x05C4  # Legacy Sony controller ID retained for compatibility.
+DUALSENSE_PID = 0x0CE6
 
 # All PIDs we recognize as DS4/compatible
 DS4_PIDS = (DS4_PID, DS4_PID_DONGLE, DS4_PID_ALT)
+SUPPORTED_CONTROLLER_PIDS = DS4_PIDS + (DUALSENSE_PID,)
 
 UINPUT_PATH = Path("/dev/uinput")
 HIDRAW_BASE = Path("/dev/hidraw")

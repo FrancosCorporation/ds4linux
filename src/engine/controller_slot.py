@@ -4,8 +4,10 @@ import logging
 from enum import Enum
 
 from evdev import InputDevice
+from evdev import ecodes as e
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from ..constants import DUALSENSE_PID
 from .battery import battery_percent_from_sysfs
 from .device_manager import DeviceManager
 from .input_mapper import InputMapper, ProfileConfig
@@ -17,6 +19,7 @@ from .motion_source import (
     detect_hid_transport,
     read_hid_uniq,
 )
+from .pointer_output import PointerOutput
 from .virtual_device import VirtualDevice
 from .worker_thread import WorkerThread
 
@@ -62,6 +65,7 @@ class ControllerSlot(QObject):
         self._battery_level: int | None = None
         self._motion_provider = DS4MotionProvider()
         self._motion_reader: DS4MotionReader | None = None
+        self._pointer = PointerOutput(slot_id)
         self._dsu_rumble = [0, 0]  # [strong, weak] set by DSU clients
 
         self._setup_worker()
@@ -120,6 +124,8 @@ class ControllerSlot(QObject):
             else:
                 self._profile = value
                 self._input_mapper.set_profile(value)
+                if self._motion_reader is not None:
+                    self._pointer.configure(value)
 
             # Reconnect worker to new virtual device only after it has exited.
             self._worker.set_virtual_device(self._virtual_device)
@@ -204,13 +210,23 @@ class ControllerSlot(QObject):
                     self._motion_provider.mac = mac[:6]
             except ValueError:
                 pass
-        self._motion_reader = DS4MotionReader(hidraw_path, self._motion_provider)
+        product_id = self._device.info.product if self._device is not None else 0
+        self._pointer.configure(self._profile)
+        self._motion_reader = DS4MotionReader(
+            hidraw_path, self._motion_provider, product_id=product_id,
+            on_report=lambda report, sample: self._pointer.on_report(
+                report, sample, product_id,
+                aiming=(bool(self._input_mapper.button_state.get(e.BTN_TR2)) or
+                        self._input_mapper.axis_state.get(e.ABS_RZ, 0) > 50),
+            ),
+        )
         self._motion_reader.start()
 
     def _stop_motion_reader(self) -> None:
         if self._motion_reader is not None:
             self._motion_reader.stop()
             self._motion_reader = None
+        self._pointer.close()
 
     def set_profile(self, profile: ProfileConfig):
         return self.apply_profile(profile)
@@ -266,6 +282,9 @@ class ControllerSlot(QObject):
                 return False
 
         self._device_path = device_path
+        self._led_controller.set_hid_output_enabled(
+            self._device.info.product != DUALSENSE_PID
+        )
         self.status = SlotStatus.CONNECTED
         self._battery_level = self._read_battery()
         logger.info("Slot %s: connected; input worker will start", self._slot_id)
@@ -288,7 +307,8 @@ class ControllerSlot(QObject):
                 hid_path = None
                 logger.warning("Could not discover HID interface for %s", device_path, exc_info=True)
             if hid_path:
-                self._led_controller.set_hid_device(hid_path)
+                if self._device.info.product != DUALSENSE_PID:
+                    self._led_controller.set_hid_device(hid_path)
                 logger.info(f"Found HID device: {hid_path}")
                 try:
                     self._start_motion_reader(str(hid_path))

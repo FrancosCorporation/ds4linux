@@ -5,6 +5,21 @@ Todas as mudanças notáveis neste projeto são documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.4.0] - 2026-12-01
+
+### Adicionado
+
+- Calibração de centro e alcance dos dois analógicos por perfil, com captura e restauração do alcance padrão.
+- Filtro opcional de contatos rápidos dos botões, sem alterar os perfis existentes.
+- Mouse virtual por giroscópio e touchpad: sensibilidade, calibração de repouso, modo de mira com R2, toque para cliques e rolagem com dois dedos.
+- Reconhecimento do DualSense por evdev, leitura HID de movimento/touchpad e regras udev USB/Bluetooth.
+
+### Segurança e compatibilidade
+
+- Relatórios HID de LED no formato DS4 não são enviados ao DualSense.
+- Novos recursos ficam desativados por padrão; perfis antigos conservam seus mapeamentos e comportamento.
+- 276 testes automatizados passaram; validação física com DualSense e jogos ainda pendente.
+
 ## [2.3.0] - 2026-11-30
 
 ### Corrigido

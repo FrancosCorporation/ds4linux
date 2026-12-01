@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from ..constants import DS4_VID, SUPPORTED_CONTROLLER_PIDS
 from ..resource_paths import resource_path
 
 logger = logging.getLogger(__name__)
@@ -275,7 +276,7 @@ def scan_ds4_devices() -> list:
             dev = None
             try:
                 dev = evdev.InputDevice(d)
-                if dev.info.vendor == 0x054C and dev.info.product in (0x09CC, 0x0BA0, 0x05C4):
+                if dev.info.vendor == DS4_VID and dev.info.product in SUPPORTED_CONTROLLER_PIDS:
                     if "motion" not in dev.name.lower() and "touchpad" not in dev.name.lower():
                         devices.append({
                             "path": d,
