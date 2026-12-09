@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 
 from ..config.profile_manager import ProfileManager, sanitize_profile_name
 from ..constants import DS4_TO_PS4_BTN_MAP, DS4_TO_XBOX_BTN_MAP, DS4Btn
+from ..engine import evdev_io
 from ..engine.input_mapper import AxisConfig, ProfileConfig, TriggerConfig
 from ..engine.virtual_device import VirtualDeviceType as VDT
 from .color_dialog import ColorDialog
@@ -1062,7 +1063,7 @@ class ProfileEditorWindow(QWidget):
         device = getattr(worker, "_device", None)
         if device is not None:
             try:
-                return device.absinfo(code)
+                return evdev_io.absinfo(device.fd, code)
             except (AttributeError, OSError):
                 pass
         return None
@@ -1133,7 +1134,7 @@ class ProfileEditorWindow(QWidget):
             info = None
             if device is not None:
                 try:
-                    info = device.absinfo(code)
+                    info = evdev_io.absinfo(device.fd, code)
                 except (AttributeError, OSError):
                     pass
             raw = (getattr(info, "value", None) if info is not None

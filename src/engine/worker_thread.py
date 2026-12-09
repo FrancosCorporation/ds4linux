@@ -9,6 +9,7 @@ from evdev import ecodes as e
 from PySide6.QtCore import QThread, Signal
 
 from ..constants import DS4Abs
+from . import evdev_io
 from .battery import battery_percent_from_status, battery_percent_from_sysfs
 from .dpad import DOWN, LEFT, RIGHT, UP, hat_from_directions
 from .ds4_hidraw import (
@@ -627,7 +628,7 @@ class WorkerThread(QThread):
         if self._device is not None and not use_hidraw:
             for code in (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY, e.ABS_Z, e.ABS_RZ):
                 try:
-                    axis_infos[code] = self._device.absinfo(code)
+                    axis_infos[code] = evdev_io.absinfo(self._device.fd, code)
                 except (AttributeError, OSError):
                     logger.debug("No AbsInfo for physical axis %s", code)
 
@@ -976,9 +977,10 @@ class WorkerThread(QThread):
                 eff.u.ff_rumble_effect.weak_magnitude = weak
                 eff.ff_replay.length = max(0, min(0xFFFF, int(length_ms)))
                 eff.ff_replay.delay = 0
-            self._phys_effect_id = self._device.upload_effect(self._phys_effect)
-            self._device.write(e.EV_FF, self._phys_effect_id, max(1, int(count)))
-            self._device.syn()
+            # GIL-releasing I/O: a stalled ioctl must not freeze the GUI/tray.
+            fd = self._device.fd
+            self._phys_effect_id = evdev_io.upload_effect(fd, self._phys_effect)
+            evdev_io.write_events(fd, [(e.EV_FF, self._phys_effect_id, max(1, int(count)))])
             return True
         except OSError as ex:
             logger.debug("Worker: physical FF upload/play failed: %s", ex)
@@ -992,8 +994,7 @@ class WorkerThread(QThread):
             self._rumble_active = False
             if self._phys_ff_ok and self._device is not None and self._phys_effect_id is not None:
                 try:
-                    self._device.write(e.EV_FF, self._phys_effect_id, 0)
-                    self._device.syn()
+                    evdev_io.write_events(self._device.fd, [(e.EV_FF, self._phys_effect_id, 0)])
                 except OSError as ex:
                     logger.debug("Worker: rumble stop failed: %s", ex)
             if self._led_controller is not None:
