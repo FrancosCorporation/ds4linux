@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="docs/logo.svg" alt="Logo do ds4linux" width="128">
+</p>
+
+<p align="center">
   <img src="docs/imgs/ds4linux-hero.png" alt="DS4Linux — editor de perfil com mapeamento visual do controle" width="880"/>
 </p>
 
