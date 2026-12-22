@@ -497,3 +497,25 @@ O caminho pronto para validação local está em [dist/ds4linux_1.4.0_all.deb](/
 - Nenhum asset ou dependência foi removido: os candidatos vistos ainda têm uso ou não tiveram inutilidade comprovada. Não houve instalação no host nem teste com controle físico.
 - Validação final: 259 testes passaram, Ruff e `compileall` passaram; `bash -n`, `git diff --check` e o builder/verificador do pacote `ds4linux_2.2.0_all.deb` passaram. A validação do `.desktop` apresentou apenas um aviso de múltiplas categorias principais.
 
+
+# Diagnóstico do controle no SlaktarnVI — 2026-11-30
+
+## O que foi verificado
+
+- O jogo tinha uma única instância: `start.exe` é o launcher e `valhalla.exe` é o processo do runtime/jogo no mesmo prefixo Wine. Foi encontrada uma única instância do DS4Linux (`python -m src.main`, PID 4022950 no momento da inspeção).
+- O DualShock 4 físico estava conectado por Bluetooth como `Wireless Controller` (js4/event24, Sony 054c:09cc).
+- O DS4Linux estava ativo e apresentava o dispositivo virtual `Microsoft X-Box 360 pad` (js5/event28). O perfil selecionado tem o nome “PlayStation 4”, mas seu `device_type` é `xbox`; essa saída Xbox 360 é adequada para a rota XInput usada pelo runtime/jogo.
+- Os nós `/dev/input/js*` tinham ACL de leitura para o usuário `servidor`; não foi encontrado bloqueio de permissões.
+- Havia quatro controles virtuais antigos de teste, “Slaktarn … gamepad”, criados por processos de teste prévios e ocupando js0–js3. Eles não eram necessários para o runner atual. Foram encerrados ordenadamente com SIGTERM. Após isso, permaneceram somente o DualShock físico e o Xbox 360 virtual do DS4Linux. O jogo, o DS4Linux, o Caddy e o code-server não foram encerrados.
+
+## Resultado e limite
+
+- A remoção dos quatro dispositivos elimina uma causa provável de disputa pelos quatro slots XInput consultados pelo runtime.
+- **Não está confirmado que o controle já funciona dentro do jogo.** A enumeração do sistema e o processo de tradução estão ativos, mas ainda falta observar um botão/analógico do controle físico chegando ao jogo depois da limpeza. Não reiniciei o jogo.
+- Nenhum arquivo de código, perfil ou configuração do DS4Linux foi alterado nesta intervenção. A alteração no host foi somente encerrar os quatro processos virtuais de teste.
+- Plano principal atualizado em `/media/servidor/nvme_data/Game_of_year/GTA.6.Recomp-InsaneRamZes/plan.md`.
+- Cópia deste resumo antes da anotação: `/media/servidor/nvme_data/Game_of_year/Backup/controller-diagnostic-20261130/ds4linux-resumo-before-controller-note.md`.
+
+## Próxima verificação
+
+Com o jogo ainda aberto, pressionar um botão ou mover um analógico e confirmar se o jogo reage. Se o sistema mantiver `Wireless Controller` e `Microsoft X-Box 360 pad`, mas o jogo continuar sem resposta, coletar eventos de entrada do `event24` e `event28` durante a tentativa e então verificar a enumeração XInput do processo. Não iniciar outra instância do jogo para esse teste.

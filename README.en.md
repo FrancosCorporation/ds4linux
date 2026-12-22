@@ -266,7 +266,7 @@ QT_QPA_PLATFORM=offscreen python -m unittest tests.test_dpad tests.test_worker_d
 
 ## 📊 Project status
 
-- **Version:** 2.4.0 (development branch) — changes in
+- **Version:** 2.5.0 (development branch) — changes in
   [CHANGELOG.md](CHANGELOG.md), releases on the
   [repository tags](https://github.com/FrancosCorporation/ds4linux/releases)
 - **Backlog, evidence and pending validation:** [plan.md](plan.md)

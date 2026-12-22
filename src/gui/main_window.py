@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QIcon, QPixmap
@@ -75,7 +76,7 @@ class MainWindow(QMainWindow):
         self._tray: QSystemTrayIcon | None = None
         self._osd = OSDOverlay()
         self._connected_count = 0
-        self._battery_slots: dict[int, int] = {}
+        self._battery_warned: dict[int, float] = {}  # slot -> último aviso
 
         self._setup_ui()
         self._setup_tray()
@@ -295,28 +296,19 @@ class MainWindow(QMainWindow):
         self._update_status()
         self._sync_dsu_providers()
         self._auto_profile.invalidate()
-        # Drop battery baselines for slots that are no longer connected so a
-        # reconnect starts from the current level instead of a stale one.
+        # Forget warnings of slots that are no longer connected so a reconnect
+        # with a low battery warns again.
         connected_ids = {s.slot_id for s in self._multi_manager.get_all_slots()
                          if s.is_connected}
-        for stale in [sid for sid in self._battery_slots if sid not in connected_ids]:
-            del self._battery_slots[stale]
+        for stale in [sid for sid in self._battery_warned if sid not in connected_ids]:
+            del self._battery_warned[stale]
         if self._connected_count > was_connected:
             self._osd.notify("Controle conectado", level="info")
         elif self._connected_count < was_connected:
             self._osd.notify("Controle desconectado", level="warn")
 
     def _notify_battery(self, slot_id: int, level: int):
-        if level <= 20:
-            lvl = "low"
-            text = f"Controle {slot_id + 1}: bateria baixa ({level}%)"
-        elif level <= 50:
-            lvl = "warn"
-            text = f"Controle {slot_id + 1}: bateria {level}%"
-        else:
-            lvl = "info"
-            text = f"Controle {slot_id + 1}: bateria {level}%"
-        self._osd.notify(text, level=lvl)
+        self._osd.notify(f"Controle {slot_id + 1}: bateria baixa ({level}%)", level="low")
 
     def _update_status(self):
         connected = [s for s in self._multi_manager.get_all_slots() if s.is_connected]
@@ -412,22 +404,19 @@ class MainWindow(QMainWindow):
             logger.exception("Auto-profile apply failed for '%s'", profile_name)
 
     def _poll_battery(self):
-        """Poll each connected slot's battery and notify on change/low level."""
+        """Warn only at 10% or less, at most once every 30 minutes per slot."""
         for slot in self._multi_manager.get_connected_slots():
             sid = slot.slot_id
-            prev = self._battery_slots.get(sid)
             try:
                 slot.refresh_battery()
                 level = slot.battery_level
             except Exception:
                 continue
-            if level is None:
-                continue  # unknown
-            if prev is None:
-                self._battery_slots[sid] = level
-                continue  # first reading: baseline, no toast
-            if level != prev:
-                self._battery_slots[sid] = level
+            if level is None or level > 10:
+                continue
+            now = time.monotonic()
+            if now - self._battery_warned.get(sid, float("-inf")) >= 30 * 60:
+                self._battery_warned[sid] = now
                 self._notify_battery(sid, level)
 
     # ------------------------------------------------------------------
