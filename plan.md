@@ -279,7 +279,7 @@ Cada ID abaixo é também uma unidade de backlog; não há uma lista paralela de
 - **Dependências:** PACK-01, DEVOPS-03, SEC-03.
 - **Conclusão objetiva:** O `.deb` instala/configura e remove em VM limpa Ubuntu 26.04 e Debian 13; o ícone e menu iniciam o app sem modal de setup; a regra efetiva permite evdev/HIDRAW/uinput sem escrita para todos; atualizar/remover preserva perfis; instruções cobrem download/duplo-clique. Release pública só após confirmar arquivo e termos de licença.
 - **Estado:** Parcialmente concluída — builder, metadados, payload, scripts não interativos, leitura de recursos e inicialização sem setup têm testes; instalação dpkg/GUI, dispositivo físico, upgrade/removal e release ainda não foram validados/publicados.
-- **Atualização 2026-10-14 (tarde):** release `v2.0.0` publicada com o `.deb` anexado; `packaging/deb/verify-deb.sh` (inspeção estática + modo `--installed`) e o checklist de 12 passos em [docs/validacao-deb.md](docs/validacao-deb.md) criados; `DEBIAN/control` passou a declarar `Installed-Size`. Falta executar o checklist numa VM limpa para concluir a unidade.
+- **Atualização 2026-10-14 (tarde):** release `v2.0.0` publicada com o `.deb` anexado; `packaging/deb/verify-deb.sh` (inspeção estática + modo `--installed`) e o checklist de 12 passos em [docs/validacao-deb.md](evidencias.md) criados; `DEBIAN/control` passou a declarar `Installed-Size`. Falta executar o checklist numa VM limpa para concluir a unidade.
 - **Locais de trabalho:** packaging/deb/; .github/workflows/tests.yml; src/main.py; src/engine/system_checker.py; src/gui/setup_dialog.py; src/gui/main_window.py; tests/; README.md.
 
 ### DEVOPS-04 — Habilitar e verificar CI para version_2.0
@@ -889,3 +889,23 @@ Recursos remotos, ampliar payload DSU para botões/toques ou mudar a identidade 
 - **Atualização 2026-10-14 (tarde):** a branch `version_2.0` foi mesclada em `master` (fast-forward) e publicada com a release `v2.0.0`; o desenvolvimento atual segue em `version_2.1`, com a versão do produto elevada para `2.1.0`.
 - Não acessar ou exibir credenciais. O arquivo legado sudo só pode ser removido sem leitura; autorização atual passa pelo polkit.
 - Um teste mock/sintético comprova o contrato de código testado, não interação com kernel, SDL ou jogo.
+
+## Consolidado em 22/12/2026
+
+Extraído dos documentos soltos do projeto; a origem está entre parênteses. Os originais estão em `.quarentena/2026-12-22/ds4linux/` e no histórico do git. Datas e estados são os da época de cada documento.
+
+- Relançar pelo menu GNOME/Wayland para confirmar GUI-05 e agente Polkit; testar DS4/Bluetooth/jogo para BT-01 e HARDWARE-01/INPUT-01; publicação autorizada para DEVOPS-04.
+- Confirmar barra/agrupamento depois de relançar pela sessão gráfica, testar fisicamente D-pad/sticks/Bluetooth/jogo.
+- Validar instalação udev, controle de LED, criação de dispositivo virtual e jogos com um DualShock 4 físico e permissões do host.
+- Executar autorização Polkit/udev nessa sessão.
+- Ainda não houve validação real de D-pad, sticks, jogo ou ciclos de reconexão.
+- A inspeção somente leitura do host encontrou `/etc/udev/rules.d/99-ds4linux.rules` diferente da fonte; regra instalada e `/dev/uinput` mantêm `0666`.
+- Permanecem pendentes: confirmar barra/agrupamento depois de relançar pela sessão gráfica, testar fisicamente D-pad/sticks/Bluetooth/jogo e executar autorização Polkit/udev nessa sessão.
+- Nenhuma regra global foi aplicada/recarregada; registrar como bloqueio administrativo de SEC-04/DEVOPS-03.
+- A tentativa feita pelo terminal do agente ficou em `system-code-server`, fora de `session-788.scope`; Polkit não associou o processo ao agente da sessão e não alterou regras.
+- DS4 físico em `/dev/input/event21` foi enumerado com D-pad em ABS_HAT e eixos X/Y para ambos os sticks; BlueZ e `hid-playstation`/`uhid` estão conectados/ativos.
+- `/dev/uinput` permanece `0666`; regra segura do projeto não foi instalada.
+- A autorização real do host segue sem teste físico.
+- Esta etapa requer hardware e ambiente gráfico/jogos disponíveis.
+- A execução remota continua pendente em DEVOPS-04 porque a branch não foi publicada.
+- Suíte remota continua pendente em DEVOPS-04 porque a branch não foi publicada.

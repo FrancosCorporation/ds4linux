@@ -114,7 +114,7 @@ privilégios na primeira execução.
 > permissões novas.
 
 Checklist de validação em VM limpa (INSTALL-01):
-[docs/validacao-deb.md](docs/validacao-deb.md) — use
+[evidencias.md](evidencias.md) — use
 `packaging/deb/verify-deb.sh` para inspecionar o pacote e conferir a
 instalação depois do `dpkg -i`.
 

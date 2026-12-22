@@ -114,7 +114,7 @@ start.
 > permissions.
 
 Clean-VM validation checklist (INSTALL-01):
-[docs/validacao-deb.md](docs/validacao-deb.md) — use
+[evidencias.md](evidencias.md) — use
 `packaging/deb/verify-deb.sh` to inspect the package and re-check the
 installation after `dpkg -i`.
 

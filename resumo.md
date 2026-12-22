@@ -2,7 +2,7 @@
 
 ## Sessão 2026-10-14 — Auditoria e planejamento para version_2.0
 
-Este arquivo foi criado nesta sessão: não existia resumo.md no checkout pesquisado. Não há histórico anterior a sobrescrever. O registro técnico anterior recuperável é [MELHORIAS.md](MELHORIAS.md), preservado integralmente. Planejamento correspondente: [plan.md](plan.md).
+Este arquivo foi criado nesta sessão: não existia resumo.md no checkout pesquisado. Não há histórico anterior a sobrescrever. O registro técnico anterior recuperável é [MELHORIAS.md](plan.md), preservado integralmente. Planejamento correspondente: [plan.md](plan.md).
 
 ### 1. Identificação da sessão
 
@@ -519,3 +519,13 @@ O caminho pronto para validação local está em [dist/ds4linux_1.4.0_all.deb](/
 ## Próxima verificação
 
 Com o jogo ainda aberto, pressionar um botão ou mover um analógico e confirmar se o jogo reage. Se o sistema mantiver `Wireless Controller` e `Microsoft X-Box 360 pad`, mas o jogo continuar sem resposta, coletar eventos de entrada do `event24` e `event28` durante a tentativa e então verificar a enumeração XInput do processo. Não iniciar outra instância do jogo para esse teste.
+
+## Consolidado em 22/12/2026
+
+Extraído dos documentos soltos do projeto; a origem está entre parênteses. Os originais estão em `.quarentena/2026-12-22/ds4linux/` e no histórico do git. Datas e estados são os da época de cada documento.
+
+- O projeto DS4Linux permite o uso de DualShock 4 em Linux via emulação de dispositivo virtual, suportando mapeamento de botões, eixos e D-pad com modos configuráveis.
+- A implementação foi concluída na branch `version_2.0` (commit `fc380bb`), com correções em D-pad, capacidades virtuais, neutralização de estado, ciclo de vida, perfis e interfaces.
+- Operação: o usuário conecta o DS4 via USB ou Bluetooth, abre o app pelo menu GNOME/Wayland, configura mapeamentos e o dispositivo virtual é criado em `/dev/input/` para ser usado por jogos.
+- Regras permanentes: D-pad pode ser emitido como HAT (padrão) ou como botões virtuais via `dpad_output_mode`; eixos analógicos usam AbsInfo para ranges; macros são interrompíveis com cancelamento; troca de perfil faz rollback em falha.
+- Decisões: preservar branch e alterações locais; nenhum commit, push ou instalação de sistema; Python 3.12 isolado como runtime da CI; D-pad como transições de botões virtuais; usar `assets/icon.png` para janela e entrada de desktop; propostas P3 não são requisitos aprovados.
