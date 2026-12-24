@@ -1,5 +1,7 @@
 # Planejamento vivo — DS4Linux
 
+**Regra de limpeza:** ao terminar cada tarefa, apague o que você criou para testar ou gerar (temporários, bancos e volumes de teste, contêineres, imagens, builds, capturas, logs) e confira que saiu; reutilize o mesmo banco de teste; nunca apague o que não criou, dados reais, saves, entregas ou o que outra sessão esteja usando.
+
 ## Checkpoint de manutenção — 2026-10-22
 
 - Branch `version_2.2`, versão `2.2.0`. A detecção de auto perfil X11 faz duas chamadas `xprop` por consulta em vez de três, preservando o título e o PID usados pelas regras.
